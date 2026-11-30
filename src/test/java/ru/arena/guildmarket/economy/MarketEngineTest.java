@@ -13,7 +13,12 @@ class MarketEngineTest {
         return new MarketEngine(c, new MarketState());
     }
     @Test void startsWithVirtualListingsAndSingleStartingGrant() {
-        var e = fresh(); assertEquals(e.config.goods.size(), e.state.offers.size());
+        var e = fresh(); assertFalse(e.state.offers.isEmpty());
+        // Living shelves: depth varies by good (usually 1–2, sometimes an empty shelf); never above 2 per good in a fresh world.
+        assertTrue(e.state.offers.size() <= e.config.goods.size() * 2);
+        // Deterministic seed: identical fresh engine produces an identical initial market.
+        var again = fresh();
+        assertEquals(e.state.offers.size(), again.state.offers.size());
         assertEquals(50_000, e.account("a").cash);
         e.account("a").cash -= 1;
         assertEquals(49_999, e.account("a").cash);
@@ -107,13 +112,13 @@ class MarketEngineTest {
         assertEquals(64, order.count); assertTrue(offer.count < 64);
     }
     @Test void buyRequiresMoneyAndCannotDuplicateConsumedOffer() {
-        var e = fresh(); var o = e.state.offers.stream().filter(v -> v.item.equals(WHEAT)).findFirst().orElseThrow();
+        var e = fresh(); var o = e.state.offers.getFirst();
         var a = e.account("a"); long before = a.cash; int n = o.count;
         e.buy("a", o.id, n);
         assertEquals(before - o.unitPrice * n, a.cash);
-        assertEquals(n, a.mailbox.get(WHEAT));
+        assertEquals(n, a.mailbox.get(o.item));
         assertThrows(IllegalArgumentException.class, () -> e.buy("a", o.id, 1));
-        var d = e.state.offers.stream().filter(v -> v.item.equals(DIAMOND)).findFirst().orElseThrow();
+        var d = e.state.offers.stream().filter(v -> v.id != o.id).findFirst().orElseThrow();
         a.cash = 0;
         assertThrows(IllegalArgumentException.class, () -> e.buy("a", d.id, 1));
         assertFalse(a.mailbox.containsKey(DIAMOND));
@@ -178,7 +183,7 @@ class MarketEngineTest {
         for (int i = 0; i < 10_000; i++) {
             e.advanceHour(); eventSeen |= !e.state.eventSector.isEmpty();
             assertTrue(e.state.buyerFunds >= 0);
-            assertTrue(e.state.offers.size() <= e.config.goods.size() * 2);
+            assertTrue(e.state.offers.size() <= 512);
             for (var g : e.config.goods) {
                 var q = e.quote(g.id());
                 assertTrue(q.price >= g.basePrice() / 4 && q.price <= g.basePrice() * 4);

@@ -68,7 +68,7 @@ class ReliabilityTest {
     }
 
     @Test void failedBuyDoesNotLoseMoneyStockOrCreateMail() {
-        var e=fresh();e.account("a");var offer=e.state.offers.stream().filter(o->o.item.equals(W)).findFirst().orElseThrow();
+        var e=fresh();e.account("a");var offer=e.state.offers.getFirst();
         int count=offer.count;long cash=e.account("a").cash;
         assertThrows(IOException.class,()->MarketTransactions.execute(e,0,()->List.of(0),ArrayList::new,(staged,inventory)->{
             staged.buy("a",offer.id,1);return 1;

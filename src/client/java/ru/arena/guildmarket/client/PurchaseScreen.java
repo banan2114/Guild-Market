@@ -19,7 +19,8 @@ final class PurchaseScreen extends MarketChildScreen {
     private int maximum(){var o=offer();return o==null?0:TradeMath.purchaseMaximum(parent.data().cash(),o.unitPrice(),o.count());}
     private int count(){return TradeMath.parseCount(value);}
     private void choose(int n){amount.setText(Integer.toString(Math.clamp(n,1,Math.max(1,maximum()))));}
-    private String reason(){var o=offer();return parent.busy()?"Ожидается ответ или торговля заблокирована":o==null?"Предложение закончилось. Вернитесь к списку.":count()==0?"Введите от 1 до 64 шт.":count()>o.count()?"В предложении осталось "+o.count()+" шт.":count()>maximum()?"Не хватает денег на это количество":"";}
+    private String optLock(){var o=offer();if(o==null||!o.status().equals("opt"))return "";var g=parent.data().goods().stream().filter(v->v.id().equals(o.item())).findFirst().orElse(null);int pts=parent.data().reputation().getOrDefault(g==null?"":g.sector(),0);return Reputation.tierOf(pts)>=1?"":"Оптовый лот: нужна репутация «Знакомый» (20 очков) в этой гильдии.";}
+    private String reason(){var o=offer();return parent.busy()?"Ожидается ответ или торговля заблокирована":!optLock().isEmpty()?optLock():o==null?"Предложение закончилось. Вернитесь к списку.":count()==0?"Введите от 1 до 64 шт.":count()>o.count()?"В предложении осталось "+o.count()+" шт.":count()>maximum()?"Не хватает денег на это количество":"";}
     @Override protected void init(){
         bounds(380,240);clearChildren();presets.clear();
         minus=button(x+12,y+77,28,"−",false,()->choose(Math.max(1,count())-1));
@@ -38,7 +39,7 @@ final class PurchaseScreen extends MarketChildScreen {
     @Override public void tick(){super.tick();update();}
     @Override public void render(DrawContext c,int mx,int my,float delta){
         panel(c);var o=offer();
-        if(o!=null){String name=parent.data().goods().stream().filter(g->g.id().equals(o.item())).findFirst().orElseThrow().name();text(c,name,x+12,y+31,WHITE,w-24);text(c,MarketScreen.money(o.unitPrice())+" / шт. · в наличии "+o.count(),x+12,y+45,MUTED,w-24);text(c,"Доступно к покупке: "+maximum()+" шт. (до 64 за раз)",x+12,y+59,MUTED,w-24);
+        if(o!=null){String name=parent.data().goods().stream().filter(g->g.id().equals(o.item())).findFirst().orElseThrow().name();boolean opt=o.status().equals("opt");text(c,name+(opt?"  · ОПТ":""),x+12,y+31,opt?GOLD:WHITE,w-24);text(c,MarketScreen.money(o.unitPrice())+" / шт. · в наличии "+o.count()+(opt?" · скидка гильдии":""),x+12,y+45,MUTED,w-24);text(c,"Доступно к покупке: "+maximum()+" шт. (до 64 за раз)",x+12,y+59,MUTED,w-24);
             long total=count()==0?0:o.unitPrice()*count();text(c,"К оплате: "+MarketScreen.money(total),x+12,y+132,GOLD,w-24);text(c,"Останется: "+MarketScreen.money(parent.data().cash()-total),x+12,y+146,total>parent.data().cash()?RED:WHITE,w-24);
         }
         String why=reason();wrapped(c,why.isEmpty()?"Покупка придёт в «Почту», а не сразу в инвентарь.":why,x+12,y+163,w-24,why.isEmpty()?MUTED:RED);super.render(c,mx,my,delta);

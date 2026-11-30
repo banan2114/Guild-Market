@@ -16,14 +16,14 @@ class AnalyticsTest {
 
     @Test void buyIncrementsSpendAndPerGoodCounters() {
         var e = fresh(); var a = e.account("a");
-        var offer = e.state.offers.stream().filter(o -> o.item.equals(WHEAT)).findFirst().orElseThrow();
+        var offer = e.state.offers.getFirst(); String boughtItem = offer.item;
         a.cash = 100_000_000;
         e.buy("a", offer.id, 1);
         assertEquals(offer.unitPrice, a.stats.spentOffers);
         assertEquals(1, a.stats.spentOffersCount);
         assertEquals(1, a.stats.spentOffersUnits);
-        assertEquals(offer.unitPrice, a.stats.goods.get(WHEAT).spent);
-        assertEquals(1, a.stats.goods.get(WHEAT).unitsBought);
+        assertEquals(offer.unitPrice, a.stats.goods.get(boughtItem).spent);
+        assertEquals(1, a.stats.goods.get(boughtItem).unitsBought);
     }
 
     @Test void vendorSaleCountsEarningsAndGuildPayout() {

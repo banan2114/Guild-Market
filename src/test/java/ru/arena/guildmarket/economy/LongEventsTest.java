@@ -160,7 +160,7 @@ class LongEventsTest {
         for(int h=0;h<5000;h++){
             e.advanceHour();
             if(h%5==0){var g=e.config.goods.get(rng.nextInt(e.config.goods.size()));int cap=e.vendorCapacity(g.id());if(cap>0)e.sellVendor("a",g.id(),Math.min(64,cap));}
-            if(h%7==0&&!e.state.offers.isEmpty()){var o=e.state.offers.get(rng.nextInt(e.state.offers.size()));int n=TradeMath.purchaseMaximum(e.account("a").cash,o.unitPrice,o.count);if(n>0)e.buy("a",o.id,n);}
+            if(h%7==0){var candidates=e.state.offers.stream().filter(o->!MarketEngine.isOptOffer(o)).toList();if(!candidates.isEmpty()){var o=candidates.get(rng.nextInt(candidates.size()));int n=TradeMath.purchaseMaximum(e.account("a").cash,o.unitPrice,o.count);if(n>0)e.buy("a",o.id,n);}}
             if(h%24==0)for(var c:List.copyOf(e.state.contracts)){
                 if(c.owner.isEmpty()){try{e.contracts().accept("a",c.id);}catch(IllegalArgumentException ignored){}}
                 else e.contracts().deliver("a",c.id,c.item,Math.min(64,c.count-c.delivered),c.unitPrice);

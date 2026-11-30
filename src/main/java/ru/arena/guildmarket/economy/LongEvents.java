@@ -105,6 +105,7 @@ public final class LongEvents {
             if(e.state.hour-v.start>=totalHours(v.type)){
                 if(v.type.equals(SETTLEMENT))e.state.foodResidual=Math.min(FOOD_RESIDUAL_MAX,e.state.foodResidual+FOOD_RESIDUAL_STEP);
                 if(v.type.equals(TRADE_ROUTE))e.state.routeResidual=Math.min(ROUTE_RESIDUAL_MAX,e.state.routeResidual+ROUTE_RESIDUAL_STEP);
+                e.pushNews(completionText(v.type));
                 it.remove();
             }
         }
@@ -118,10 +119,27 @@ public final class LongEvents {
                 String t=avail.get((int)(e.random()*avail.size()));
                 var v=new MarketState.LongEvent();v.type=t;v.sector=sectorOf(t);v.start=e.state.hour;
                 e.state.longEvents.add(v);
+                e.pushNews(spawnText(t));
             }
         }
     }
 
+    private static String spawnText(String t) {
+        return switch (t) {
+            case MINE_COLLAPSE -> "Рынок: обвал на шахте — поставки руды и камня резко сократились, склады пустеют.";
+            case SETTLEMENT -> "Рынок: строительство поселения — стройматериалы в дефиците, контракты смещаются к ним.";
+            case TRADE_ROUTE -> "Рынок: готовится новый торговый путь — скоро товары экспедиций подешевеют.";
+            default -> "Рынок: новости.";
+        };
+    }
+    private static String completionText(String t) {
+        return switch (t) {
+            case MINE_COLLAPSE -> "Рынок: шахта восстановлена — поставки руды нарастают не сразу.";
+            case SETTLEMENT -> "Рынок: поселение достроено — стройки затихают, спрос на еду остаётся повышенным.";
+            case TRADE_ROUTE -> "Рынок: торговый путь налажен — поставки товаров экспедиций стабильны.";
+            default -> "Рынок: событие завершено.";
+        };
+    }
     /** Plain-language cause for the market header; never promises an exact future price. */
     public String news(){
         if(!enabled()||e.state.longEvents.isEmpty())return "";

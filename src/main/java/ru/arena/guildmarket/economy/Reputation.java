@@ -60,8 +60,11 @@ public final class Reputation {
         int next = Math.clamp(old + delta, 0, CAP);
         account.reputation.put(sector, next);
         int oldTier = tierOf(old), newTier = tierOf(next);
-        if (engine != null && newTier > oldTier && delta > 0)
+        if (engine != null && newTier > oldTier && delta > 0) {
             engine.log(account, "Репутация в гильдии «" + MarketEngine.sectorName(sector) + "» выросла: «" + nameOf(newTier) + "».");
+            engine.pushNews("Репутация: «" + nameOf(newTier) + "» в гильдии «" + MarketEngine.sectorName(sector) + "»."
+                + (newTier == 1 ? " На полках появились оптовые лоты («опт»)." : ""));
+        }
         return newTier;
     }
 

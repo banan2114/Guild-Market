@@ -61,6 +61,10 @@ public final class GuildMarket implements ModInitializer {
                             if(ServerPlayNetworking.canSend(player,Reply.ID)) send(player,"Продажа: +"+MarketEngine.money(summary.net())+". Подробности в истории.",false,MarketPackets.UNSOLICITED);
                         }
                     }
+                    // Market news goes only to players who ever touched the market; others are not spammed.
+                    if(error==null) for(var line:engine.drainNews()) for(var online:server.getPlayerManager().getPlayerList())
+                        if(engine.state.accounts.containsKey(owner(online)))
+                            online.sendMessage(Text.literal(line).formatted(net.minecraft.util.Formatting.GOLD),false);
                     if(error==null && engine.config.returnNotifications) for(var summary:ReturnNotifications.summarize(returns)) {
                         ServerPlayerEntity player;
                         try { player=server.getPlayerManager().getPlayer(UUID.fromString(summary.owner())); }
@@ -241,7 +245,11 @@ public final class GuildMarket implements ModInitializer {
                 engine.state.guildFunds.get(g.sector()), held.getOrDefault(g.id(), 0), a.mailbox.getOrDefault(g.id(), 0), escrow, List.copyOf(q.history), a.favorites.contains(g.id()),
                 (int) Math.round(warehouses.stock(g.id())), warehouses.target(g.id()), warehouses.capacity(g.id()), warehouses.reserved(g.id()), stockStatus.label(), stockStatus.note()));
         }
-        var offers = engine.config.npcListings ? engine.state.offers.stream().map(o -> new MarketView.Listing(o.id, o.item, o.seller + " [NPC]", o.count, o.unitPrice, o.expires)).toList() : List.<MarketView.Listing>of();
+        var offers = engine.config.npcListings ? engine.state.offers.stream().map(o -> {
+            boolean opt = MarketEngine.isOptOffer(o);
+            String seller = (opt ? o.seller.substring(0, o.seller.length() - MarketEngine.OPT_SUFFIX.length()) : o.seller) + " [NPC]";
+            return new MarketView.Listing(o.id, o.item, seller, o.count, o.unitPrice, o.expires, opt ? "opt" : "");
+        }).toList() : List.<MarketView.Listing>of();
         var orders = engine.state.orders.stream().filter(o -> o.owner.equals(who)).map(o -> new MarketView.Listing(o.id, o.item, "Ваш лот", o.count, o.unitPrice, o.expires, OrderDiagnostics.text(engine,o))).toList();
         MarketView view = new MarketView(engine.state.revision, engine.state.hour, a.cash, engine.state.headline, message,
             error != null, engine.config.npcListings, engine.config.npcBuyers, engine.config.listingFee, engine.config.salesTax,
