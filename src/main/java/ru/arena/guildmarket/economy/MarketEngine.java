@@ -28,7 +28,7 @@ public final class MarketEngine {
         this.config = config;
         this.state = state;
         if(state.schema==1)state.schema=2;
-        if (state.schema < 2 || state.schema > 6) throw new IllegalArgumentException("Неизвестная версия сохранения");
+        if (state.schema < 2 || state.schema > 7) throw new IllegalArgumentException("Неизвестная версия сохранения");
         if (state.loans == null) state.loans = new ArrayList<>();
         for (var a : state.accounts.values()) if (a.reputation == null) a.reputation = new LinkedHashMap<>();
         for (var g : config.goods) {
@@ -51,6 +51,8 @@ public final class MarketEngine {
         else longEvents().fillMissing();
         if (state.schema == 4) state.schema = 5;
         if (state.schema == 5) state.schema = 6;
+        if (state.schema == 6) { Analytics.fillMissing(state); state.schema = 7; }
+        else Analytics.fillMissing(state);
         validateState();
     }
 
@@ -104,6 +106,24 @@ public final class MarketEngine {
                 if (e.getValue() < 1 || e.getValue() > 1_000_000) throw new IllegalArgumentException("Повреждённая почта");
             }
         }
+        for (var entry : state.accounts.entrySet()) {
+            var st = entry.getValue().stats;
+            if (st == null) throw new IllegalArgumentException("Повреждённая статистика");
+            checkStats(st, "статистика " + entry.getKey());
+        }
+        if (state.guildStats == null || state.guildStats.sectors == null) throw new IllegalArgumentException("Повреждённая гильдийная статистика");
+        if (state.guildStats.paidLots < 0 || state.guildStats.paidLots > Analytics.MAX_MONEY_COUNTER) throw new IllegalArgumentException("Повреждённая гильдийная статистика");
+        if (state.guildStats.sectors.size() != 4) throw new IllegalArgumentException("Повреждённая гильдийная статистика");
+        for (var se : state.guildStats.sectors.entrySet()) {
+            if (!Analytics.SECTORS.contains(se.getKey())) throw new IllegalArgumentException("Повреждённая гильдийная статистика");
+            var f = se.getValue();
+            if (f == null || f.paidVendor < 0 || f.paidContracts < 0 || f.bankFeesReceived < 0 || f.bankInterestReceived < 0 || f.writtenOff < 0)
+                throw new IllegalArgumentException("Повреждённая гильдийная статистика");
+            if (f.paidVendor > Analytics.MAX_MONEY_COUNTER || f.paidContracts > Analytics.MAX_MONEY_COUNTER
+                || f.bankFeesReceived > Analytics.MAX_MONEY_COUNTER || f.bankInterestReceived > Analytics.MAX_MONEY_COUNTER
+                || f.writtenOff > Analytics.MAX_MONEY_COUNTER) throw new IllegalArgumentException("Повреждённая гильдийная статистика");
+        }
+        for (var l : state.loans) if (l.penalty < 0 || l.penalty > Analytics.MAX_MONEY_COUNTER) throw new IllegalArgumentException("Повреждённая пеня по кредиту");
         contracts().validate(ids);
         warehouses().validate();
         longEvents().validate();
@@ -115,6 +135,26 @@ public final class MarketEngine {
         }
     }
 
+    private void checkStats(MarketState.AccountStats st, String what) {
+        long[] money = {st.spentOffers, st.earnedVendor, st.earnedLots, st.taxesPaid, st.listingFeesPaid,
+            st.earnedContracts, st.bankInterestPaid, st.bankFeesPaid, st.bankPenaltiesPaid, st.seizedLosses};
+        for (long v : money) if (v < 0 || v > Analytics.MAX_MONEY_COUNTER) throw new IllegalArgumentException("Повреждённая " + what);
+        long[] units = {st.spentOffersUnits, st.earnedVendorUnits, st.earnedLotsUnits};
+        for (long v : units) if (v < 0 || v > Analytics.MAX_UNIT_COUNTER) throw new IllegalArgumentException("Повреждённая " + what);
+        long[] counts = {st.spentOffersCount, st.earnedVendorCount, st.earnedLotsCount, st.lotsListed,
+            st.contractsCompleted, st.loansTaken, st.loansRepaid, st.loansDefaulted};
+        for (long v : counts) if (v < 0 || v > 4_000_000_000L) throw new IllegalArgumentException("Повреждённая " + what);
+        if (st.goods == null || st.goods.size() > Analytics.MAX_GOOD_ENTRIES) throw new IllegalArgumentException("Повреждённая " + what);
+        for (var g : st.goods.entrySet()) {
+            var v = g.getValue();
+            if (v == null || g.getKey() == null || g.getKey().length() > 128) throw new IllegalArgumentException("Повреждённая " + what);
+            good(g.getKey()); // счётчик вне каталога не должен пройти загрузку
+            if (v.unitsBought < 0 || v.unitsSold < 0 || v.unitsBought > Analytics.MAX_UNIT_COUNTER || v.unitsSold > Analytics.MAX_UNIT_COUNTER)
+                throw new IllegalArgumentException("Повреждённая " + what);
+            if (v.spent < 0 || v.earned < 0 || v.spent > Analytics.MAX_MONEY_COUNTER || v.earned > Analytics.MAX_MONEY_COUNTER)
+                throw new IllegalArgumentException("Повреждённая " + what);
+        }
+    }
     public MarketConfig.Good good(String id) {
         var g = catalog.get(id);
         if (g == null) throw fail("Этот товар не входит в каталог");
@@ -167,6 +207,8 @@ public final class MarketEngine {
         var g = good(item); var q = quote(item); var a = account(owner);
         credit(a, gross);
         state.guildFunds.put(g.sector(), state.guildFunds.get(g.sector()) - gross);
+        Analytics.earnVendor(a, item, count, gross);
+        Analytics.guildVendor(state, g.sector(), gross);
         q.soldThisHour += count;
         q.pressure = Math.max(-1, q.pressure - count / (double) (g.liquidity() * 8));
         warehouses().intake(item, count);
@@ -187,6 +229,7 @@ public final class MarketEngine {
     public Order list(String owner, String item, int count, long price) {
         long fee = checkListing(owner, item, count, price);
         var a = account(owner); a.cash -= fee;
+        Analytics.listLot(a, fee);
         Order o = new Order(); o.id = state.nextId++; o.owner = owner; o.item = item;
         o.count = count; o.unitPrice = price; o.expires = state.hour + config.orderLifetimeHours;
         state.orders.add(o);
@@ -202,6 +245,12 @@ public final class MarketEngine {
         acknowledgeMail(owner,item,count);
         a.journal.set(0,a.journal.getFirst()+"; из почты");
         return order;
+    }
+    /** Wipes the personal and guild lifetime ledgers; the only destructive op, always confirmed client-side. */
+    public void resetAnalytics(String owner) {
+        account(owner);
+        Analytics.resetAll(state, owner);
+        log(account(owner), "Статистика очищена (личная и гильдийная). Кошелёк и предметы не изменены.");
     }
     /** Hard cap on per-account favorites (mirrors StateJson/validateState). */
     public static final int FAVORITES_LIMIT = 128;
@@ -227,6 +276,7 @@ public final class MarketEngine {
         Account a = account(owner); long cost = o.unitPrice * count;
         if (a.cash < cost) throw fail("Недостаточно денег: нужно " + money(cost));
         mail(a, o.item, count); a.cash -= cost; o.count -= count;
+        Analytics.spendOffer(a, o.item, count, cost);
         if (o.count == 0) state.offers.remove(o);
         warehouses().outtake(o.item, count);
         var q = quote(o.item);
@@ -332,6 +382,8 @@ public final class MarketEngine {
                     long net = gross - tax(gross);
                     if (a.cash > MAX_CASH - net) continue;
                     credit(a, net); c.order.count -= n;
+                    Analytics.earnLot(a, g.id(), n, net, tax(gross));
+                    Analytics.guildLot(state, gross);
                     warehouses().intake(g.id(), n);
                     sales.add(new SaleNotifications.Sale(c.order.owner,g.id(),g.name(),n,net));
                     log(a, "NPC купил " + n + " " + g.name() + " из #" + c.id + ": +" + money(net) + " после налога " + money(tax(gross)) + " (сумма " + money(gross) + ")");

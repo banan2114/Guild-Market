@@ -127,10 +127,12 @@ class ReputationTest {
         var e = quiet(); var a = e.account("a"); a.cash = 123_456; a.mailbox.put(WHEAT, 7);
         var json = MarketStore.GSON.toJsonTree(e.state).getAsJsonObject();
         json.addProperty("schema", 5);
-        json.getAsJsonObject("accounts").entrySet().forEach(en -> en.getValue().getAsJsonObject().remove("reputation"));
+        json.remove("guildStats");
+        json.getAsJsonObject("accounts").entrySet().forEach(en -> {var ao=en.getValue().getAsJsonObject();ao.remove("reputation");ao.remove("stats");});
         json.getAsJsonArray("contracts").forEach(c -> c.getAsJsonObject().remove("bulk"));
+        if (json.has("loans")) json.getAsJsonArray("loans").forEach(l -> l.getAsJsonObject().remove("penalty"));
         var loaded = new MarketEngine(e.config, StateJson.decode(json.toString()));
-        assertEquals(6, loaded.state.schema);
+        assertEquals(7, loaded.state.schema);
         assertEquals(MarketStore.GSON.toJson(a), MarketStore.GSON.toJson(loaded.account("a")));
         loaded.validateState();
     }
@@ -139,6 +141,9 @@ class ReputationTest {
         var base = MarketStore.GSON.toJsonTree(e.state).getAsJsonObject();
         // downgrade accounts to schema 5: reputation must be declared absent
         var s5 = base.deepCopy(); s5.addProperty("schema", 5);
+        s5.remove("guildStats");
+        s5.getAsJsonObject("accounts").entrySet().forEach(en -> en.getValue().getAsJsonObject().remove("stats"));
+        if (s5.has("loans")) s5.getAsJsonArray("loans").forEach(l -> l.getAsJsonObject().remove("penalty"));
         assertThrows(java.io.IOException.class, () -> StateJson.decode(s5.toString()));
         // bad sector key
         var bad1 = base.deepCopy();

@@ -9,16 +9,16 @@ import java.util.UUID;
 public final class MarketPackets {
     private MarketPackets() {}
     public static final UUID UNSOLICITED = new UUID(0, 0);
-    // Versioned channels: v9 adds reputation map and bulk-contract flag to the view (0.7.0). Both sides ship together.
+    // Versioned channels: v10 adds the lifetime «Аналитика» ledgers to the view (0.8.0). Both sides ship together.
     public record Request(String action, String item, int count, long value, long id, long revision, UUID token) implements CustomPayload {
-        public static final Id<Request> ID = new Id<>(Identifier.of("guildmarket", "request_v9"));
+        public static final Id<Request> ID = new Id<>(Identifier.of("guildmarket", "request_v10"));
         public static final PacketCodec<RegistryByteBuf, Request> CODEC = PacketCodec.of(
             (p, b) -> { b.writeString(p.action, 16); b.writeString(p.item, 128); b.writeVarInt(p.count); b.writeLong(p.value); b.writeLong(p.id); b.writeLong(p.revision); b.writeUuid(p.token); },
             b -> new Request(b.readString(16), b.readString(128), b.readVarInt(), b.readLong(), b.readLong(), b.readLong(), b.readUuid()));
         @Override public Id<? extends CustomPayload> getId() { return ID; }
     }
     public record Reply(String json, boolean open, UUID token) implements CustomPayload {
-        public static final Id<Reply> ID = new Id<>(Identifier.of("guildmarket", "reply_v9"));
+        public static final Id<Reply> ID = new Id<>(Identifier.of("guildmarket", "reply_v10"));
         public static final PacketCodec<RegistryByteBuf, Reply> CODEC = PacketCodec.of(
             (p, b) -> { b.writeString(p.json, 524288); b.writeBoolean(p.open); b.writeUuid(p.token); },
             b -> new Reply(b.readString(524288), b.readBoolean(), b.readUuid()));

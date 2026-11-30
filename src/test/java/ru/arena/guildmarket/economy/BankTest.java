@@ -122,11 +122,11 @@ class BankTest {
         var e = quiet(); var a = e.account("a"); a.cash = 123_456; a.mailbox.put(WHEAT, 7);
         var json = MarketStore.GSON.toJsonTree(e.state).getAsJsonObject();
         json.addProperty("schema", 4);
-        json.remove("loans");
-        json.getAsJsonObject("accounts").entrySet().forEach(en -> en.getValue().getAsJsonObject().remove("reputation"));
+        json.remove("loans");json.remove("guildStats");
+        json.getAsJsonObject("accounts").entrySet().forEach(en -> {var ao=en.getValue().getAsJsonObject();ao.remove("reputation");ao.remove("stats");});
         if (json.has("contracts")) json.getAsJsonArray("contracts").forEach(ct -> ct.getAsJsonObject().remove("bulk"));
         var loaded = new MarketEngine(e.config, StateJson.decode(json.toString()));
-        assertEquals(6, loaded.state.schema);
+        assertEquals(7, loaded.state.schema);
         assertTrue(loaded.state.loans.isEmpty());
         assertEquals(MarketStore.GSON.toJson(a), MarketStore.GSON.toJson(loaded.account("a")));
         loaded.validateState();
@@ -134,8 +134,8 @@ class BankTest {
     @Test void strictJsonGatesLoans() throws Exception {
         var e = quiet(); e.bank().take("a", 250_000, 48);
         String good = MarketStore.GSON.toJson(e.state);
-        // valid: schema 6 with loans round-trips
-        assertEquals(6, StateJson.decode(good).schema);
+        // valid: schema 7 with loans round-trips
+        assertEquals(7, StateJson.decode(good).schema);
         // smuggle loans into schema 4
         var four = MarketStore.GSON.toJsonTree(e.state).getAsJsonObject(); four.addProperty("schema", 4);
         assertThrows(java.io.IOException.class, () -> StateJson.decode(four.toString()));
@@ -147,9 +147,9 @@ class BankTest {
         var rev = MarketStore.GSON.toJsonTree(e.state).getAsJsonObject();
         var l = rev.getAsJsonArray("loans").get(0).getAsJsonObject(); l.addProperty("takenAt", 500); l.addProperty("due", 10);
         assertThrows(java.io.IOException.class, () -> StateJson.decode(rev.toString()));
-        // schema 7 rejected
-        var seven = MarketStore.GSON.toJsonTree(e.state).getAsJsonObject(); seven.addProperty("schema", 7);
-        assertThrows(java.io.IOException.class, () -> StateJson.decode(seven.toString()));
+        // schema 8 rejected (unknown)
+        var unknown = MarketStore.GSON.toJsonTree(e.state).getAsJsonObject(); unknown.addProperty("schema", 8);
+        assertThrows(java.io.IOException.class, () -> StateJson.decode(unknown.toString()));
     }
     @Test void rngStreamUnaffectedByLoanBooking() {
         var a = quiet(); var b = quiet();

@@ -3,7 +3,7 @@ package ru.arena.guildmarket.economy;
 import java.util.*;
 
 public final class MarketState {
-    public int schema = 6;
+    public int schema = 7;
     /** Active long-term events (Stage 3); see LongEvents. Persisted so deadlines survive reloads. */
     public List<LongEvent> longEvents = new ArrayList<>();
     /** Permanent extra food consumption left by completed settlements (1.0 = none). */
@@ -12,6 +12,8 @@ public final class MarketState {
     public double routeResidual = 1.0;
     /** Bank loans (Stage 6): principals are re-allocated from guild sector funds, never printed. */
     public List<Loan> loans = new ArrayList<>();
+    /** Guild-level lifetime money flows (Stage 8, schema 7): what the guilds paid and received. Never printed. */
+    public GuildStats guildStats = new GuildStats();
     /** Guild warehouse stock per good, fractional units; see Warehouses for the model. */
     public Map<String, Double> warehouseStock = new LinkedHashMap<>();
     /** Capacity reserved for accepted contracts (remaining delivery count). */
@@ -51,6 +53,8 @@ public final class MarketState {
         public String sector = "";
         /** open → overdue (grace 24h, +5% penalty applied once) → defaulted (mailbox seized, rest forgiven) | repaid */
         public String status = "open";
+        /** One-off penalty accrued at the overdue step; doubles as the interest-penalty split for analytics. Additive in schema 7. */
+        public long penalty;
     }
     public static final class LongEvent {
         public String type = "";
@@ -84,6 +88,8 @@ public final class MarketState {
         public List<String> favorites = new ArrayList<>();
         /** Reputation with the guilds, sector → points (farm/mine/build/wild). Additive in schema 6. */
         public Map<String, Integer> reputation = new LinkedHashMap<>();
+        /** Lifetime personal money flows (Stage 8, schema 7). */
+        public AccountStats stats = new AccountStats();
     }
     public static final class Order {
         public long id;
@@ -92,6 +98,38 @@ public final class MarketState {
         public int count;
         public long unitPrice;
         public long expires;
+    }
+    /** One-off per-good totals for «Аналитика»; bounded by the catalogue size. */
+    public static final class GoodStat {
+        public long unitsBought;
+        public long unitsSold;
+        public long spent;
+        public long earned;
+    }
+    /** Lifetime personal money flows (schema 7). Named counters, never null. */
+    public static final class AccountStats {
+        public long spentOffers, spentOffersCount, spentOffersUnits;
+        public long earnedVendor, earnedVendorCount, earnedVendorUnits;
+        public long earnedLots, earnedLotsCount, earnedLotsUnits;
+        public long taxesPaid, listingFeesPaid, lotsListed;
+        public long earnedContracts, contractsCompleted;
+        public long loansTaken, loansRepaid, loansDefaulted;
+        public long bankInterestPaid, bankFeesPaid, bankPenaltiesPaid, seizedLosses;
+        /** Per-good counters; keys are catalogue ids only, size ≤ 256 (see validateState). */
+        public Map<String, GoodStat> goods = new LinkedHashMap<>();
+    }
+    /** Per-sector guild money flows (schema 7). */
+    public static final class SectorFlows {
+        public long paidVendor;
+        public long paidContracts;
+        public long bankFeesReceived;
+        public long bankInterestReceived;
+        public long writtenOff;
+    }
+    /** Guild-level lifetime money flows; `paidLots` comes from the global buyer budget, not a sector. */
+    public static final class GuildStats {
+        public Map<String, SectorFlows> sectors = new LinkedHashMap<>();
+        public long paidLots;
     }
     public static final class Offer {
         public long id;

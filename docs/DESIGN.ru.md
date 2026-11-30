@@ -1,3 +1,13 @@
+# Актуализация 0.8.0 · Аналитика (этап 8)
+
+- Модель данных: схема 7 (аддитивная от 6). `Account.stats` — именованные long-счётчики (потрачено/заработано по путям: NPC-предложения, скупка, лоты, контракты, банк, потери) + `stats.goods` (Map id→{unitsBought, unitsSold, spent, earned}, только каталожные id, ≤256 записей). `MarketState.guildStats` — `sectors` (farm/mine/build/wild → {paidVendor, paidContracts, bankFeesReceived, bankInterestReceived, writtenOff}) + `paidLots` (общий бюджет покупателей, не секторный). `Loan.penalty` фиксирует разовую пеню при просрочке; `bankInterestPaid` считается как `interest − penalty`, пеня учитывается ровно один раз при переходе в overdue.
+- Начисления — в точках движения денег, без RNG: `MarketEngine.buy/sellVendor/fillOrders/list`, `Contracts.deliver` (каждый платёж; `contractsCompleted` при завершении), `Bank.take/repay/advance` (fee при выдаче; interest при погашении; penalty при просрочке; seizure + writtenOff при невозврате).
+- Проекция v10 (request_v10/reply_v10): новый ключ `analytics` у MarketView — `totals` (фиксированный набор из 22 long), `topGoods` (≤5 по обороту spent+earned, детерминированный порядок), `guild` (4 строки по секторам), `paidLots`, `goodsTurnover`. Совместимые конструкторы MarketView по умолчанию подставляют `Analytics.EMPTY`.
+- Клиент: второе окно не заводится; кнопка «Σ»/«Журнал» в окне «История» переключает вид («Журнал» ⇄ «Сводка»); «Сбросить статистику» открывает ConfirmTradeScreen и шлёт действие `reset_analytics` (обнуляет только счётчики).
+- Строгое JSON: `stats`/`guildStats`/`penalty` требуют schema ≥ 7; миграция 6→7 аддитивная (пустые счётчики, сохранение активов); `validateState` проверяет счета, товары (по каталогу), сектора и границы.
+- Аналитика никогда не влияет на рынок: никакого чтения счётчиков из логики цен/спроса/банка. Детерминизм сохраняется (counters derived from money, no RNG draws).
+- Аналитика — только потоки денег: себестоимость самопроизведённого неизвестна и UI это говорит. Никаких новых налогов, валют, вкладок.
+
 # Актуализация 0.7.0 · Репутация гильдий (этап 7)
 
 - Очки хранятся per-account: `Account.reputation` (LinkedHashMap sector→int), ключи строго farm|mine|build|wild, диапазон 0..9999; при каждом изменении значение клампится в [0, 9999] (потолок и пол), распада во времени нет, RNG не потребляется.

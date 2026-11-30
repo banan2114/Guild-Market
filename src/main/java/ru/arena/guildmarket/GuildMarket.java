@@ -107,7 +107,7 @@ public final class GuildMarket implements ModInitializer {
     }
     private boolean ready(ServerPlayerEntity p, UUID token) {
         if (!ServerPlayNetworking.canSend(p, Reply.ID)) {
-            p.sendMessage(Text.literal("Нужны одинаковые Guild Market 0.7.0 и Fabric API на клиенте/сервере."), false); return false;
+            p.sendMessage(Text.literal("Нужны одинаковые Guild Market 0.8.0 и Fabric API на клиенте/сервере."), false); return false;
         }
         if (engine == null) { p.sendMessage(Text.literal(error == null ? "Рынок ещё не готов" : error), false); return false; }
         if (error != null) { send(p, error, false, token); p.sendMessage(Text.literal(error), false); return false; }
@@ -203,6 +203,10 @@ public final class GuildMarket implements ModInitializer {
                             staged.bank().repay(who);
                             yield "Кредит возвращён досрочно. Проценты выплачены.";
                         }
+                        case "reset_analytics" -> {
+                            staged.resetAnalytics(who);
+                            yield "Статистика обнулена (личная и гильдийная). Кошелёк и предметы не изменены.";
+                        }
                         case "claim" -> claim(staged, who, inventory, null, Integer.MAX_VALUE);
                         case "claim_item" -> claim(staged, who, inventory, r.item(), r.count());
                         default -> throw new IllegalArgumentException("Неизвестное действие");
@@ -247,7 +251,8 @@ public final class GuildMarket implements ModInitializer {
             engine.config.contractsEnabled,(engine.state.hour/24+1)*24,engine.config.contractLifetimeHours,engine.config.warehousesEnabled,engine.config.longEventsEnabled,engine.longEvents().news(),
             engine.config.bankEnabled,engine.config.bankMinLoan,engine.config.bankMaxLoan,
             engine.state.loans.stream().filter(l->l.owner.equals(who)&&(l.status.equals("open")||l.status.equals("overdue"))).map(l->new MarketView.LoanRow(l.id,l.principal,l.interest,l.fee,l.takenAt,l.due,l.sector,l.status)).toList(),
-            reputationMap(a),(int)engine.bank().previewRebatePp(who),engine.bank().previewFeeWaived(who));
+            reputationMap(a),(int)engine.bank().previewRebatePp(who),engine.bank().previewFeeWaived(who),
+            Analytics.project(engine.state,who));
         ServerPlayNetworking.send(p, new Reply(NETWORK_JSON.toJson(view), open, token));
     }
 }
