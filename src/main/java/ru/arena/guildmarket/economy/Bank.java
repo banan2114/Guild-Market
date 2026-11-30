@@ -11,7 +11,8 @@ import static ru.arena.guildmarket.economy.MarketState.Loan;
  * deepest budget to the borrower; at repayment principal+interest move back. Interest is a flat
  * fee fixed at issuance and never compounds — the player can always tell exactly what the loan costs.
  *
- * <p>One active loan per account. Terms 48/96/168 h with 4/8/14 % flat interest plus a 1 %
+ * <p>One active loan per account. The borrower picks any term from 24 to 336 h in 24 h steps; interest is flat,
+ * 2 % per 24 h block (24 h → 2 %, 168 h → 14 %, 336 h → 28 %), plus a 1 %
  * issuance fee (paid up front, credited to the same sector). If the borrower cannot pay at the
  * due hour, the loan becomes {@code overdue}: a 24 h grace starts and a one-off 5 % penalty is added
  * to the interest. Still unpaid after the grace, the loan {@code default}s: the guild seizes goods
@@ -23,9 +24,12 @@ import static ru.arena.guildmarket.economy.MarketState.Loan;
  * today what it will anyway re-fill tomorrow). Deterministic and fully replayable.
  */
 public final class Bank {
-    public static final long[] TERMS_HOURS = {48, 96, 168};
-    /** Flat interest percent per term, aligned with TERMS_HOURS. */
-    public static final long[] RATE_PCT = {4, 8, 14};
+    public static final long MIN_TERM_HOURS = 24;
+    public static final long MAX_TERM_HOURS = 336;
+    public static final long TERM_STEP_HOURS = 24;
+    public static final long RATE_PERIOD_HOURS = 24;
+    /** Flat interest percent per {@value #RATE_PERIOD_HOURS} h block; term 24–336 h ⇒ 2–28 %. */
+    public static final long RATE_PCT_PER_PERIOD = 2;
     public static final double FEE_RATE = 0.01;
     public static final double OVERDUE_PENALTY_RATE = 0.05;
     public static final int GRACE_HOURS = 24;
@@ -75,19 +79,20 @@ public final class Bank {
     public boolean previewFeeWaived(String owner) {
         return Reputation.tier(e.account(owner), preferredSector()) >= Reputation.FEE_WAIVED_TIER;
     }
+    /** Interest percent for a term; only multiples of 24 h inside [24, 336] are legal. */
+    public static long ratePctFor(long termHours) {
+        if (termHours < MIN_TERM_HOURS || termHours > MAX_TERM_HOURS || termHours % TERM_STEP_HOURS != 0)
+            throw MarketEngine.failFor("Недоступный срок: от 24 до 336 часов, шаг 24 ч");
+        return termHours / RATE_PERIOD_HOURS * RATE_PCT_PER_PERIOD;
+    }
     /** Flat interest for (principal, term). */
     public long interestFor(long principal, long termHours) {
-        for (int i = 0; i < TERMS_HOURS.length; i++)
-            if (TERMS_HOURS[i] == termHours) return TradeMath.roundedCharge(principal, RATE_PCT[i] / 100.0);
-        throw MarketEngine.failFor("Недоступный срок: 48, 96 или 168 часов");
+        return TradeMath.roundedCharge(principal, ratePctFor(termHours) / 100.0);
     }
     /** Interest rebate (in percentage points) for a borrower of the given sector's rank. */
     public long rebateFor(int tier) { return Math.clamp(tier, 0, Reputation.MAX_RATE_REBATE); }
     public long interestFor(long principal, long termHours, int tier) {
-        for (int i = 0; i < TERMS_HOURS.length; i++)
-            if (TERMS_HOURS[i] == termHours)
-                return TradeMath.roundedCharge(principal, Math.max(0, RATE_PCT[i] - rebateFor(tier)) / 100.0);
-        throw MarketEngine.failFor("Недоступный срок: 48, 96 или 168 часов");
+        return TradeMath.roundedCharge(principal, Math.max(0, ratePctFor(termHours) - rebateFor(tier)) / 100.0);
     }
     public long feeFor(long principal, int tier) {
         return tier >= Reputation.FEE_WAIVED_TIER ? 0 : TradeMath.roundedCharge(principal, FEE_RATE);

@@ -39,7 +39,7 @@ class ReputationTest {
     }
     @Test void abandonAwardsNothingAndCostsNothing() {
         var e = quiet(); e.account("a");
-        var c = e.state.contracts.getFirst();
+        var c = e.state.contracts.stream().filter(v->!v.bulk).findFirst().orElseThrow();
         String sector = c.sector;
         e.contracts().accept("a", c.id);
         e.contracts().abandon("a", c.id);

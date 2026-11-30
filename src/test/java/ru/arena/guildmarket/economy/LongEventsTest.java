@@ -120,7 +120,7 @@ class LongEventsTest {
         assertEquals(41,loaded.state.hour);assertTrue(stock(loaded,IRON)<before); // demand keeps draining, not restored
     }
     @Test void migrationThreeToFourIsAdditive()throws Exception{
-        var e=fresh();var c=e.state.contracts.getFirst();e.contracts().accept("a",c.id);
+        var e=fresh();var c=e.state.contracts.stream().filter(v->!v.bulk).findFirst().orElseThrow();e.contracts().accept("a",c.id);
         var a=e.account("a");a.cash=999;a.mailbox.put(W,5);a.favorites.add(W);
         e.state.warehouseStock.put(IRON,123.0);
         var json=MarketStore.GSON.toJsonTree(e.state).getAsJsonObject();json.addProperty("schema",3);

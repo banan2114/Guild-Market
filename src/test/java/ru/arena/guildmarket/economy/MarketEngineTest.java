@@ -13,7 +13,7 @@ class MarketEngineTest {
         return new MarketEngine(c, new MarketState());
     }
     @Test void startsWithVirtualListingsAndSingleStartingGrant() {
-        var e = fresh(); assertEquals(120, e.state.offers.size());
+        var e = fresh(); assertEquals(e.config.goods.size(), e.state.offers.size());
         assertEquals(50_000, e.account("a").cash);
         e.account("a").cash -= 1;
         assertEquals(49_999, e.account("a").cash);

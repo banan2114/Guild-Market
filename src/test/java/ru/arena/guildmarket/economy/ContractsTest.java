@@ -8,7 +8,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class ContractsTest {
     MarketEngine fresh(){return new MarketEngine(new MarketConfig(),new MarketState());}
-    MarketState.Contract first(MarketEngine e){return e.state.contracts.getFirst();}
+    MarketState.Contract first(MarketEngine e){return e.state.contracts.stream().filter(c->!c.bulk).findFirst().orElseThrow(()->new IllegalStateException("нет обычного контракта"));}
     MarketState.Contract accept(MarketEngine e){var c=first(e);e.contracts().accept("a",c.id);return c;}
     @Test void fourIndependentSectorsAndBoundedRewards(){var e=fresh();assertEquals(4,e.state.contracts.size());assertEquals(4,e.state.contracts.stream().map(c->c.sector).distinct().count());for(var c:e.state.contracts){assertTrue(c.count*c.unitPrice<=e.config.contractBudget);assertTrue(c.count>0);assertEquals(24,c.expires);}e.validateState();}
     @Test void generationDeterministicAndDoesNotAdvanceMainRng(){var a=fresh();var b=fresh();assertEquals(MarketStore.GSON.toJson(a.state),MarketStore.GSON.toJson(b.state));assertEquals(853719L,new MarketState().randomState);long rng=a.state.randomState;a.contracts().advance();assertEquals(rng,a.state.randomState);}

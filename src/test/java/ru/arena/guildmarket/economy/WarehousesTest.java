@@ -49,7 +49,7 @@ class WarehousesTest {
         double s0=stock(e,W);e.sellVendor("a",W,10);assertEquals(s0+10,stock(e,W));
         var order=e.list("a",W,64,100);double s1=stock(e,W);e.advanceHour();int sold=64-order.count;
         assertTrue(sold>0);assertEquals(s1+(e.warehouses().target(W)-s1)*Warehouses.SUPPLY_REVERSION+sold,stock(e,W),1e-9);
-        var c=e.state.contracts.getFirst();e.contracts().accept("a",c.id);
+        var c=e.state.contracts.stream().filter(v->!v.bulk).findFirst().orElseThrow();e.contracts().accept("a",c.id);
         double s2=stock(e,c.item);int r2=e.warehouses().reserved(c.item);int k=Math.min(5,c.count);
         e.contracts().deliver("a",c.id,c.item,k,c.unitPrice);
         assertEquals(s2+k,stock(e,c.item));assertEquals(r2-k,e.warehouses().reserved(c.item));
@@ -57,7 +57,10 @@ class WarehousesTest {
         double s3=stock(b,W);int n=offer.count;b.buy("a",offer.id,n);assertEquals(s3-n,stock(b,W));
     }
     @Test void npcBuyingNpcSupplyIsInternalChurnNotDoubleCounted(){
-        var e=fresh();String before=MarketStore.GSON.toJson(e.state.warehouseStock);
+        // Elasticity off: its fuel-vs-metal consumption link is orthogonal to this assertion
+        // and the metal price path depends on the RNG stream (any catalog grows it).
+        var c=new MarketConfig();c.elasticityEnabled=false;var e=new MarketEngine(c,new MarketState());
+        String before=MarketStore.GSON.toJson(e.state.warehouseStock);
         boolean offerConsumed=false;
         for(int h=0;h<6;h++){
             var counts=new HashMap<Long,Integer>();for(var o:e.state.offers)counts.put(o.id,o.count);
@@ -69,7 +72,7 @@ class WarehousesTest {
     }
     @Test void reservationGuaranteesDeliveryEvenWhenWarehouseIsFull(){
         var e=quiet();var c=e.state.contracts.stream().filter(v->v.item.equals(W)).findFirst().orElse(null);
-        if(c==null){c=e.state.contracts.getFirst();}
+        if(c==null){c=e.state.contracts.stream().filter(v->!v.bulk).findFirst().orElseThrow();}
         String item=c.item;int cap=e.warehouses().capacity(item);
         e.state.warehouseStock.put(item,(double)(cap-c.count));
         e.contracts().accept("a",c.id);assertEquals(c.count,e.warehouses().reserved(item));
@@ -81,7 +84,7 @@ class WarehousesTest {
         assertEquals(cap,stock(e,item),1e-9);assertEquals(0,e.warehouses().reserved(item));e.validateState();
     }
     @Test void acceptIsRejectedWhenNoCapacityAndAbandonExpiryReleaseReservation(){
-        var e=quiet();var c=e.state.contracts.getFirst();int cap=e.warehouses().capacity(c.item);
+        var e=quiet();var c=e.state.contracts.stream().filter(v->!v.bulk).findFirst().orElseThrow();int cap=e.warehouses().capacity(c.item);
         e.state.warehouseStock.put(c.item,(double)cap);
         assertThrows(IllegalArgumentException.class,()->e.contracts().accept("a",c.id));
         e.state.warehouseStock.put(c.item,(double)(cap-c.count));
@@ -102,7 +105,7 @@ class WarehousesTest {
         loaded.advanceHour();assertTrue(stock(loaded,W)<surplus&&stock(loaded,W)>576);
     }
     @Test void schemaTwoMigrationKeepsAssetsAndDerivesReservations()throws Exception{
-        var e=fresh();var c=e.state.contracts.getFirst();e.contracts().accept("a",c.id);e.contracts().deliver("a",c.id,c.item,1,c.unitPrice);
+        var e=fresh();var c=e.state.contracts.stream().filter(v->!v.bulk).findFirst().orElseThrow();e.contracts().accept("a",c.id);e.contracts().deliver("a",c.id,c.item,1,c.unitPrice);
         var a=e.account("a");a.cash=12345;a.mailbox.put(W,7);a.favorites.add(W);a.reputation.clear(); // schema 2 has no reputation: compare the shared subset
         var json=MarketStore.GSON.toJsonTree(e.state).getAsJsonObject();json.addProperty("schema",2);json.remove("warehouseStock");json.remove("warehouseReserved");for(String key:List.of("longEvents","foodResidual","routeResidual","loans"))json.remove(key);json.getAsJsonObject("accounts").entrySet().forEach(en->en.getValue().getAsJsonObject().remove("reputation"));if(json.has("contracts"))json.getAsJsonArray("contracts").forEach(ct->ct.getAsJsonObject().remove("bulk"));
         var loaded=new MarketEngine(e.config,StateJson.decode(json.toString()));
@@ -139,7 +142,7 @@ class WarehousesTest {
     }
     @Test void buyDeliverCycleConservesGoodsAndPaysExactlyOnce(){
         var e=fresh();e.account("a").cash=1_000_000_000;
-        var c=e.state.contracts.getFirst();String item=c.item;
+        var c=e.state.contracts.stream().filter(v->!v.bulk).findFirst().orElseThrow();String item=c.item;
         int bought=0;long spent=0;
         for(var o:List.copyOf(e.state.offers))if(o.item.equals(item)){int n=o.count;bought+=n;spent+=o.unitPrice*n;e.buy("a",o.id,n);}
         double afterBuy=stock(e,item);assertEquals(e.warehouses().target(item)-bought,afterBuy,1e-9);
@@ -163,7 +166,7 @@ class WarehousesTest {
     @Test void warehousesConsumeNoRandomGenerator(){
         var e=fresh();long rng=e.state.randomState,crng=e.state.contractRandomState;
         e.sellVendor("a",W,16);e.warehouses().advance();e.warehouses().status(W);e.warehouses().intake(W,5);e.warehouses().outtake(W,3);
-        var c=e.state.contracts.getFirst();e.contracts().accept("a",c.id);e.contracts().deliver("a",c.id,c.item,1,c.unitPrice);
+        var c=e.state.contracts.stream().filter(v->!v.bulk).findFirst().orElseThrow();e.contracts().accept("a",c.id);e.contracts().deliver("a",c.id,c.item,1,c.unitPrice);
         assertEquals(rng,e.state.randomState);assertEquals(crng,e.state.contractRandomState);
     }
     @Test void statusBandsAndReservationNote(){

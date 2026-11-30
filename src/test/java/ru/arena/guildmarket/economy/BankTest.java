@@ -28,11 +28,23 @@ class BankTest {
     }
     @Test void interestIsFlatPerTermAndTermIsFixed() {
         var e = quiet();
+        assertEquals(20_000, e.bank().interestFor(1_000_000, 24));
         assertEquals(40_000, e.bank().interestFor(1_000_000, 48));
         assertEquals(80_000, e.bank().interestFor(1_000_000, 96));
         assertEquals(140_000, e.bank().interestFor(1_000_000, 168));
-        assertThrows(IllegalArgumentException.class, () -> e.bank().interestFor(1_000_000, 12));
-        assertThrows(IllegalArgumentException.class, () -> e.bank().interestFor(1_000_000, 0));
+        assertEquals(280_000, e.bank().interestFor(1_000_000, 336));
+        for (long bad : new long[]{12, 0, 49, 337, 48 + 24 + 1, -24})
+            assertThrows(IllegalArgumentException.class, () -> e.bank().interestFor(1_000_000, bad));
+    }
+    @Test void freeChoiceTermIsHonouredAtIssuance() {
+        var e = quiet(); var a = e.account("a");
+        long id = e.bank().take("a", 250_000, 336);
+        var loan = e.state.loans.getFirst();
+        assertEquals(e.state.hour + 336, loan.due);
+        assertEquals(TradeMath.roundedCharge(250_000, .28), loan.interest);
+        var e2 = quiet(); e2.account("b");
+        assertThrows(IllegalArgumentException.class, () -> e2.bank().take("b", 250_000, 350));
+        assertTrue(e2.state.loans.isEmpty()); // недопустимый срок отклонён до движения денег
     }
     @Test void oneActiveLoanPerAccount() {
         var e = quiet(); e.account("a");

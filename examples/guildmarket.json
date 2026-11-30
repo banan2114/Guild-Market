@@ -13,7 +13,7 @@
   "buyerBudget": 750000,
   "maxOrders": 16,
   "orderLifetimeHours": 72,
-  "catalogEdition": 2,
+  "catalogEdition": 3,
   "contractsEnabled": true,
   "warehousesEnabled": true,
   "longEventsEnabled": true,
