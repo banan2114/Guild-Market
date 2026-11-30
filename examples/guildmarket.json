@@ -15,6 +15,7 @@
   "orderLifetimeHours": 72,
   "catalogEdition": 2,
   "contractsEnabled": true,
+  "warehousesEnabled": true,
   "contractBudget": 250000,
   "contractLifetimeHours": 40,
   "contractRewardMin": 2.0,

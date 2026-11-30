@@ -7,6 +7,9 @@ public final class MarketConfig {
     public int schema = 1;
     public int catalogEdition = 2;
     public boolean contractsEnabled = true;
+    /** Guild warehouses affect buyback, NPC demand and fundamental prices. The stock ledger
+     * itself always runs; disabling restores 0.2.1 market behaviour without resetting stock. */
+    public boolean warehousesEnabled = true;
     public double contractRewardMin = 2.0;
     public double contractRewardMax = 2.5;
     public long contractBudget = 250_000;

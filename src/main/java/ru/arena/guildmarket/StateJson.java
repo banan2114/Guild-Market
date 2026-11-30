@@ -44,7 +44,7 @@ public final class StateJson {
     }
     public static MarketState decode(String text) throws IOException {
         JsonObject o = object(parse(text));
-        number(o, "schema", 1, 2); number(o, "hour", 0, Long.MAX_VALUE - 10000);
+        number(o, "schema", 1, 3); number(o, "hour", 0, Long.MAX_VALUE - 10000);
         number(o, "tickRemainder", 0, 72000); number(o, "randomState", Long.MIN_VALUE, Long.MAX_VALUE);
         number(o, "nextId", 1, Long.MAX_VALUE - 10000); number(o, "buyerFunds", 0, 100_000_000);
         // v0.1.0 has no revision. Migration is additive and does not reset assets.
@@ -82,7 +82,8 @@ public final class StateJson {
         for (var entry : offers) listing(object(entry), "seller");
         var funds = object(required(o, "guildFunds"));
         for (String sector : List.of("farm", "mine", "build", "wild")) number(funds, sector, 0, 100_000_000);
-        if(o.get("schema").getAsInt()==2) {
+        int schema=o.get("schema").getAsInt();
+        if(schema>=2) {
             number(o,"contractDay",-1,Long.MAX_VALUE/24);number(o,"contractRandomState",Long.MIN_VALUE,Long.MAX_VALUE);
             var contractFunds=object(required(o,"contractFunds"));
             if(o.get("contractDay").getAsLong()>=0)for(String sector:List.of("farm","mine","build","wild"))number(contractFunds,sector,0,100_000_000);
@@ -92,7 +93,15 @@ public final class StateJson {
             // New fields must not be smuggled into an old schema and silently discarded on migration.
             for(String key:List.of("contracts","contractFunds","contractDay","contractRandomState"))if(o.has(key))throw new IOException("Поля контрактов требуют schema 2");
         }
-        try { var result=MarketStore.GSON.fromJson(o, MarketState.class);result.schema=2;return result; }
+        if(schema==3) {
+            var stock=object(required(o,"warehouseStock"));var reserved=object(required(o,"warehouseReserved"));
+            if(stock.size()>512||reserved.size()>512)throw new IOException("Слишком много складских записей");
+            for(var entry:stock.entrySet()){if(entry.getKey().length()>128)throw new IOException("Некорректный товар склада");real(entry.getValue(),0,1_000_000);}
+            for(var entry:reserved.entrySet()){if(entry.getKey().length()>128)throw new IOException("Некорректный товар склада");integer(entry.getValue(),0,1_000_000);}
+        } else {
+            for(String key:List.of("warehouseStock","warehouseReserved"))if(o.has(key))throw new IOException("Поля складов требуют schema 3");
+        }
+        try { var result=MarketStore.GSON.fromJson(o, MarketState.class);result.schema=schema;return result; }
         catch (RuntimeException ex) { throw new IOException("Невозможно прочитать экономику", ex); }
     }
     private static void listing(JsonObject o, String who) throws IOException {
@@ -119,6 +128,10 @@ public final class StateJson {
     private static void finite(JsonObject o, String key) throws IOException {
         var e = required(o, key);
         if (!e.isJsonPrimitive() || !e.getAsJsonPrimitive().isNumber() || !Double.isFinite(e.getAsDouble())) throw new IOException("Некорректное число: " + key);
+    }
+    private static void real(JsonElement e, double min, double max) throws IOException {
+        if (!e.isJsonPrimitive() || !e.getAsJsonPrimitive().isNumber() || !Double.isFinite(e.getAsDouble())
+            || e.getAsDouble() < min || e.getAsDouble() > max) throw new IOException("Некорректное число: " + e);
     }
     private static void string(JsonObject o, String key, int max) throws IOException { text(required(o, key), max); }
     private static void text(JsonElement e, int max) throws IOException {

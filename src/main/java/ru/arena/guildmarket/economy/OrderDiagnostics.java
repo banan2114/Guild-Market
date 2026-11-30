@@ -20,6 +20,12 @@ public final class OrderDiagnostics {
             label="Цена зависит от спроса";reasons.add("Цена в случайном диапазоне спроса: покупка не гарантирована.");
         }
         if(engine.state.buyerFunds<order.unitPrice){label="Не хватает бюджета";reasons.add("Бюджета NPC сейчас не хватит на 1 шт. Пополнение — каждые 24 рыночных часа.");}
+        if(engine.config.warehousesEnabled){
+            var w=engine.warehouses();
+            if(w.freeSpace(order.item)<=0){label="Склад переполнен";reasons.add("Склады гильдии заполнены этим товаром: новые партии не примут, пока расход не освободит место. Резерв принятых контрактов не затрагивается.");}
+            else if(w.ratio(order.item)>Warehouses.SURPLUS_ABOVE){if(label.equals("Ожидает спроса"))label="Спрос снижен";reasons.add("Запасы гильдии выше нормы: спрос NPC снижен, мгновенная скупка дешевле.");}
+            else if(w.ratio(order.item)<Warehouses.DEFICIT_BELOW){reasons.add("Запасы гильдии ниже нормы: спрос NPC повышен, скупка выгоднее.");}
+        }
         if(engine.state.accounts.get(order.owner).cash>MarketEngine.MAX_CASH-(order.unitPrice-TradeMath.roundedCharge(order.unitPrice,engine.config.salesTax))){label="Лимит кошелька";reasons.add("Кошелёк близок к лимиту; выручка может не поместиться.");}
         long npcs=engine.config.npcListings?engine.state.offers.stream().filter(o->o.item.equals(order.item)&&o.expires>engine.state.hour&&(o.unitPrice<order.unitPrice||o.unitPrice==order.unitPrice&&o.id<order.id)).count():0;
         long lots=engine.state.orders.stream().filter(o->o.item.equals(order.item)&&o.expires>engine.state.hour&&(o.unitPrice<order.unitPrice||o.unitPrice==order.unitPrice&&o.id<order.id)).count();

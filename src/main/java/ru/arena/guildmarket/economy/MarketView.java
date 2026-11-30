@@ -7,15 +7,23 @@ public record MarketView(long revision, long hour, long cash, String headline, S
                          boolean locked, boolean npcListings, boolean npcBuyers, double listingFee, double salesTax,
                          int ticksPerHour, int untilNextHour, long buyerFunds, int maxOrders, int lifetime,
                          List<Row> goods, List<Listing> offers, List<Listing> orders, List<String> journal,
-                         List<ContractRow> contracts, boolean contractsEnabled, long contractsRefresh, int contractLifetime) {
+                         List<ContractRow> contracts, boolean contractsEnabled, long contractsRefresh, int contractLifetime,
+                         boolean warehousesEnabled) {
     public MarketView(long revision,long hour,long cash,String headline,String message,boolean locked,boolean npcListings,boolean npcBuyers,double listingFee,double salesTax,int ticksPerHour,int untilNextHour,long buyerFunds,int maxOrders,int lifetime,List<Row> goods,List<Listing> offers,List<Listing> orders,List<String> journal){
-        this(revision,hour,cash,headline,message,locked,npcListings,npcBuyers,listingFee,salesTax,ticksPerHour,untilNextHour,buyerFunds,maxOrders,lifetime,goods,offers,orders,journal,List.of(),true,(hour/24+1)*24,40);
+        this(revision,hour,cash,headline,message,locked,npcListings,npcBuyers,listingFee,salesTax,ticksPerHour,untilNextHour,buyerFunds,maxOrders,lifetime,goods,offers,orders,journal,List.of(),true,(hour/24+1)*24,40,true);
+    }
+    public MarketView(long revision,long hour,long cash,String headline,String message,boolean locked,boolean npcListings,boolean npcBuyers,double listingFee,double salesTax,int ticksPerHour,int untilNextHour,long buyerFunds,int maxOrders,int lifetime,List<Row> goods,List<Listing> offers,List<Listing> orders,List<String> journal,List<ContractRow> contracts,boolean contractsEnabled,long contractsRefresh,int contractLifetime){
+        this(revision,hour,cash,headline,message,locked,npcListings,npcBuyers,listingFee,salesTax,ticksPerHour,untilNextHour,buyerFunds,maxOrders,lifetime,goods,offers,orders,journal,contracts,contractsEnabled,contractsRefresh,contractLifetime,true);
     }
     public record ContractRow(long id,String item,String sector,int count,int delivered,long unitPrice,long expires,boolean accepted) {}
     public record Row(String id, String name, String sector, long price, long maxUnitPrice, long vendorPrice,
-                      int vendorCapacity, long guildFunds, int held, int mail, int escrow, List<Long> history, boolean favorite) {
+                      int vendorCapacity, long guildFunds, int held, int mail, int escrow, List<Long> history, boolean favorite,
+                      int stock, int stockTarget, int stockCapacity, int stockReserved, String stockStatus, String stockNote) {
         public Row(String id,String name,String sector,long price,long maxUnitPrice,long vendorPrice,int vendorCapacity,long guildFunds,int held,int mail,int escrow,List<Long> history) {
             this(id,name,sector,price,maxUnitPrice,vendorPrice,vendorCapacity,guildFunds,held,mail,escrow,history,false);
+        }
+        public Row(String id,String name,String sector,long price,long maxUnitPrice,long vendorPrice,int vendorCapacity,long guildFunds,int held,int mail,int escrow,List<Long> history,boolean favorite) {
+            this(id,name,sector,price,maxUnitPrice,vendorPrice,vendorCapacity,guildFunds,held,mail,escrow,history,favorite,0,0,0,0,"","");
         }
     }
     public record Listing(long id, String item, String seller, int count, long unitPrice, long expires, String status) {

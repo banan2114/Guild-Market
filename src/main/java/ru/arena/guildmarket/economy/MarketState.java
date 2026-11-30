@@ -3,7 +3,11 @@ package ru.arena.guildmarket.economy;
 import java.util.*;
 
 public final class MarketState {
-    public int schema = 2;
+    public int schema = 3;
+    /** Guild warehouse stock per good, fractional units; see Warehouses for the model. */
+    public Map<String, Double> warehouseStock = new LinkedHashMap<>();
+    /** Capacity reserved for accepted contracts (remaining delivery count). */
+    public Map<String, Integer> warehouseReserved = new LinkedHashMap<>();
     public long contractDay = -1;
     public long contractRandomState = 7153291L;
     public Map<String,Long> contractFunds = new LinkedHashMap<>();

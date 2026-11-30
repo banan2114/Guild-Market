@@ -25,7 +25,7 @@ public final class MarketEngine {
         this.config = config;
         this.state = state;
         if(state.schema==1)state.schema=2;
-        if (state.schema != 2) throw new IllegalArgumentException("Неизвестная версия сохранения");
+        if (state.schema != 2 && state.schema != 3) throw new IllegalArgumentException("Неизвестная версия сохранения");
         for (var g : config.goods) {
             catalog.put(g.id(), g);
             state.quotes.computeIfAbsent(g.id(), id -> {
@@ -39,10 +39,14 @@ public final class MarketEngine {
         }
         state.offers.removeIf(o -> !catalog.containsKey(o.item));
         contracts().initialize();
+        // Schema 3 adds guild warehouses. Migration is additive: cash, mail, lots and contracts survive.
+        if (state.schema == 2) { warehouses().migrate(); state.schema = 3; }
+        else warehouses().fillMissing();
         validateState();
     }
 
     public Contracts contracts(){return new Contracts(this);}
+    public Warehouses warehouses(){return new Warehouses(this);}
     public void validateState() {
         if (state.revision < 0 || state.revision > Long.MAX_VALUE - 10000 || state.hour > Long.MAX_VALUE - 10000
             || state.eventSector == null || (!state.eventSector.isEmpty() && !List.of(SECTORS).contains(state.eventSector))
@@ -85,6 +89,7 @@ public final class MarketEngine {
             }
         }
         contracts().validate(ids);
+        warehouses().validate();
         for (var g : config.goods) {
             Quote q = quote(g.id());
             if (q.price < 1 || q.price > 40_000_000 || Math.abs(q.pressure) > 1.000001 || !Double.isFinite(q.momentum) || !Double.isFinite(q.pressure) || q.history == null || q.history.isEmpty() || q.history.size() > 48 || q.history.stream().anyMatch(p -> p == null || p < 1) || q.soldThisHour < 0 || q.soldThisHour > 384)
@@ -124,12 +129,12 @@ public final class MarketEngine {
     public long vendorPrice(String item) {
         var g = good(item); var q = quote(item);
         double saturation = Math.min(.20, q.soldThisHour / (double) (g.liquidity() * 3) * .20);
-        return Math.max(1L, Math.round(q.price * (.70 - saturation)));
+        return Math.max(1L, Math.round(q.price * (.70 - saturation) * warehouses().utility(item)));
     }
     public int vendorCapacity(String item) {
         var g = good(item);
-        return (int) Math.max(0, Math.min(g.liquidity() * 3 - quote(item).soldThisHour,
-                state.guildFunds.get(g.sector()) / vendorPrice(item)));
+        return (int) Math.max(0, Math.min(Math.min(g.liquidity() * 3 - quote(item).soldThisHour,
+                state.guildFunds.get(g.sector()) / vendorPrice(item)), warehouses().intakeLimit(item)));
     }
     /** Check before removing inventory items. Repeated at commit on the same server thread. */
     public long checkVendor(String owner, String item, int count) {
@@ -146,6 +151,7 @@ public final class MarketEngine {
         state.guildFunds.put(g.sector(), state.guildFunds.get(g.sector()) - gross);
         q.soldThisHour += count;
         q.pressure = Math.max(-1, q.pressure - count / (double) (g.liquidity() * 8));
+        warehouses().intake(item, count);
         log(a, "Гильдия: −" + count + " " + g.name() + ", +" + money(gross));
         return gross;
     }
@@ -199,6 +205,7 @@ public final class MarketEngine {
         if (a.cash < cost) throw fail("Недостаточно денег: нужно " + money(cost));
         mail(a, o.item, count); a.cash -= cost; o.count -= count;
         if (o.count == 0) state.offers.remove(o);
+        warehouses().outtake(o.item, count);
         var q = quote(o.item);
         q.pressure = Math.min(1, q.pressure + count / (double) (good(o.item).liquidity() * 12));
         log(a, "Куплено " + count + " " + good(o.item).name() + " за " + money(cost) + ". Заберите почту.");
@@ -232,9 +239,11 @@ public final class MarketEngine {
             state.eventUntil = state.hour + 8;
             state.headline = (boom ? "Рост спроса: " : "Избыток поставок: ") + sectorName(state.eventSector) + " · до Ч" + state.eventUntil;
         }
+        warehouses().advance();
         for (var g : config.goods) {
             Quote q = quote(g.id());
-            double fundamental = g.basePrice() * (g.sector().equals(state.eventSector) ? state.eventFactor : 1);
+            double fundamental = g.basePrice() * (g.sector().equals(state.eventSector) ? state.eventFactor : 1)
+                    * warehouses().fundamentalFactor(g.id());
             double reversion = Math.log(fundamental / q.price) * .075;
             q.momentum = q.momentum * .55 + (random() * 2 - 1) * config.volatility;
             double move = Math.clamp(reversion + q.momentum + q.pressure * .012, -.10, .10);
@@ -264,7 +273,7 @@ public final class MarketEngine {
     }
     private void fillOrders() {
         for (var g : config.goods) {
-            int demand = Math.max(1, (int) (g.liquidity() * (.35 + random() * .8)));
+            int demand = Math.max(1, (int) (g.liquidity() * (.35 + random() * .8) * warehouses().demandFactor(g.id())));
             long willingness = Math.round(quote(g.id()).price * (.96 + random() * .20));
             // Cheapest NPC supply consumes the same demand pool as player lots.
             record Candidate(long price, long id, Order order, Offer offer) {}
@@ -276,6 +285,8 @@ public final class MarketEngine {
                 if (demand <= 0 || c.price > willingness) break;
                 int available = c.order != null ? c.order.count : c.offer.count;
                 int n = (int) Math.min(Math.min(demand, available), state.buyerFunds / c.price);
+                // Player lots enter guild stock and are bounded by free warehouse capacity.
+                if (c.order != null) n = Math.min(n, warehouses().intakeLimit(g.id()));
                 if (n <= 0) continue;
                 long gross = c.price * n;
                 if (c.order != null) {
@@ -283,9 +294,10 @@ public final class MarketEngine {
                     long net = gross - tax(gross);
                     if (a.cash > MAX_CASH - net) continue;
                     credit(a, net); c.order.count -= n;
+                    warehouses().intake(g.id(), n);
                     sales.add(new SaleNotifications.Sale(c.order.owner,g.id(),g.name(),n,net));
                     log(a, "NPC купил " + n + " " + g.name() + " из #" + c.id + ": +" + money(net) + " после налога " + money(tax(gross)) + " (сумма " + money(gross) + ")");
-                } else c.offer.count -= n;
+                } else c.offer.count -= n; // NPC buying NPC supply: internal churn, no stock change.
                 demand -= n; state.buyerFunds -= gross;
             }
         }
