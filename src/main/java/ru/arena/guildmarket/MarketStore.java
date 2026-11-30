@@ -34,6 +34,7 @@ public final class MarketStore {
             c = GSON.fromJson(original, MarketConfig.class);
             if(c!=null && CatalogUpgrade.apply(c,original)) {
                 c.validate();Path backup=p.resolveSibling("guildmarket.pre-0.2.json.bak");
+                // Name kept from 0.2: the first (oldest) snapshot is never overwritten by later editions.
                 if(!Files.exists(backup))Files.copy(p,backup);
                 Path temp=p.resolveSibling("guildmarket.config-upgrade.tmp");
                 writeForced(temp,GSON.toJson(c).getBytes(StandardCharsets.UTF_8));replace(temp,p);
@@ -63,8 +64,12 @@ public final class MarketStore {
         if (Files.exists(path)) {
             if (Files.size(path) > 8_000_000) throw new IOException("Файл экономики изменён извне");
             previous = Files.readAllBytes(path);
-            if (expectedDisk != null && !Arrays.equals(expectedDisk, previous)) throw new IOException("Файл экономики изменён извне. Закройте мир перед редактированием.");
-            StateJson.decode(decodeUtf8(previous));
+            if (expectedDisk != null) {
+                if (!Arrays.equals(expectedDisk, previous)) throw new IOException("Файл экономики изменён извне. Закройте мир перед редактированием.");
+                // previous equals the bytes already validated on load/save; no need to parse again.
+            } else {
+                StateJson.decode(decodeUtf8(previous));
+            }
         } else if (expectedDisk != null) throw new IOException("Файл экономики удалён во время игры; сброс запрещён");
         checkpoint.before(Stage.WRITE_TEMP);
         writeForced(sibling(".tmp"), data);

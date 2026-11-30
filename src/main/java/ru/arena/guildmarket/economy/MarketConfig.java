@@ -5,11 +5,21 @@ import java.util.*;
 /** Prices and budgets are integer hundredths of a credit. */
 public final class MarketConfig {
     public int schema = 1;
-    public int catalogEdition = 2;
+    public int catalogEdition = 3;
     public boolean contractsEnabled = true;
     /** Guild warehouses affect buyback, NPC demand and fundamental prices. The stock ledger
      * itself always runs; disabling restores 0.2.1 market behaviour without resetting stock. */
     public boolean warehousesEnabled = true;
+    /** Long-term events (Stage 3) shift real supply/consumption flows. Disabling restores 0.3.0
+     * behaviour and consumes no extra RNG; persisted events and residuals are kept but inert. */
+    /** Stage 4: price elasticity, substitution groups and derived fuel demand.
+     * Every mechanism is a bounded pure function of quotes; disabling restores 0.4.0 behaviour. */
+    /** Stage 6: guild bank — loans funded from (and repaid into) guild sector funds. */
+    public boolean bankEnabled = true;
+    public long bankMinLoan = 250_000;
+    public long bankMaxLoan = 1_000_000;
+    public boolean elasticityEnabled = true;
+    public boolean longEventsEnabled = true;
     public double contractRewardMin = 2.0;
     public double contractRewardMax = 2.5;
     public long contractBudget = 250_000;
@@ -32,16 +42,17 @@ public final class MarketConfig {
     public record Good(String id, String name, String sector, long basePrice, int liquidity) {}
 
     public void validate() {
-        if (!Double.isFinite(contractRewardMin)||!Double.isFinite(contractRewardMax)||contractRewardMin<1||contractRewardMax<contractRewardMin||contractRewardMax>5||schema != 1 || catalogEdition<1 || catalogEdition>2 || contractBudget<100 || contractBudget>100_000_000 || contractLifetimeHours<1 || contractLifetimeHours>720 || ticksPerHour < 200 || ticksPerHour > 72000
+        if (!Double.isFinite(contractRewardMin)||!Double.isFinite(contractRewardMax)||contractRewardMin<1||contractRewardMax<contractRewardMin||contractRewardMax>5||schema != 1 || catalogEdition<1 || catalogEdition>3 || contractBudget<100 || contractBudget>100_000_000 || contractLifetimeHours<1 || contractLifetimeHours>720 || ticksPerHour < 200 || ticksPerHour > 72000
                 || !Double.isFinite(volatility) || volatility < 0 || volatility > .15
                 || !Double.isFinite(listingFee) || listingFee < 0 || listingFee > .25
                 || !Double.isFinite(salesTax) || salesTax < 0 || salesTax > .5
                 || startingBalance < 0 || startingBalance > 100_000_000
                 || guildBudget < 100 || guildBudget > 100_000_000
                 || buyerBudget < 100 || buyerBudget > 100_000_000
-                || maxOrders < 1 || maxOrders > 64 || orderLifetimeHours < 1 || orderLifetimeHours > 720)
+                || maxOrders < 1 || maxOrders > 64 || orderLifetimeHours < 1 || orderLifetimeHours > 720
+                || bankMinLoan < 100 || bankMaxLoan < bankMinLoan || bankMaxLoan > 100_000_000)
             throw new IllegalArgumentException("Некорректные настройки рынка");
-        if (goods == null || goods.isEmpty() || goods.size() > 128) throw new IllegalArgumentException("Каталог: от 1 до 128 товаров");
+        if (goods == null || goods.isEmpty() || goods.size() > 256) throw new IllegalArgumentException("Каталог: от 1 до 256 товаров");
         Set<String> ids = new HashSet<>();
         for (Good g : goods) {
             if (g == null || g.id() == null || g.id().length() > 128 || !g.id().matches("[a-z0-9_.-]+:[a-z0-9_./-]+") || !ids.add(g.id())
@@ -175,6 +186,21 @@ public final class MarketConfig {
         add(a,"prismarine_crystals","Кристалл призмарина","wild",900,8);
         add(a,"nautilus_shell","Раковина наутилуса","wild",8000,2);
         add(a,"turtle_scute","Черепаший щиток","wild",6500,3);
+        // 0.7 (edition 3): enchanting supply chain — бумага (базовый материал), книги и станции
+        // зачарования как крафтовая мебель, опыт в бутылках. Лазурит и кожа уже были в каталоге.
+        // Цены согласованы со стоимостью рецептов (бумага 3 cane; книга 3 paper + 1 leather;
+        // полка 3 книги + 6 досок; стол 2 алмаза + 4 обсидиана + книга; наковальня 3 блока
+        // железа + 4 слитка) — NPC не продаёт вещь дешевле её ингредиентов.
+        // Зачарованные книги НЕ добавляются: они всегда несут компоненты и не вписываются
+        // в правило «только предметы со стандартными компонентами».
+        add(a,"paper","Бумага","farm",120,24);
+        add(a,"book","Книга","build",850,16);
+        add(a,"bookshelf","Книжная полка","build",2900,12);
+        add(a,"enchanting_table","Стол зачарования","build",40500,2);
+        add(a,"anvil","Наковальня","build",37500,1);
+        add(a,"grindstone","Точильный камень","build",700,8);
+        add(a,"experience_bottle","Бросаемый опыт","wild",300,8);
+        add(a,"name_tag","Именная бирка","wild",560,6);
         return a;
     }
     private static void add(List<Good> a, String id, String name, String sector, long price, int liquidity) {

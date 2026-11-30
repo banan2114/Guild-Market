@@ -44,7 +44,7 @@ public final class StateJson {
     }
     public static MarketState decode(String text) throws IOException {
         JsonObject o = object(parse(text));
-        number(o, "schema", 1, 3); number(o, "hour", 0, Long.MAX_VALUE - 10000);
+        number(o, "schema", 1, 6); number(o, "hour", 0, Long.MAX_VALUE - 10000);
         number(o, "tickRemainder", 0, 72000); number(o, "randomState", Long.MIN_VALUE, Long.MAX_VALUE);
         number(o, "nextId", 1, Long.MAX_VALUE - 10000); number(o, "buyerFunds", 0, 100_000_000);
         // v0.1.0 has no revision. Migration is additive and does not reset assets.
@@ -60,7 +60,7 @@ public final class StateJson {
             for (var p : history) integer(p, 1, 40_000_000);
         }
         JsonObject accounts = object(required(o, "accounts"));
-        if (accounts.size() > 4096) throw new IOException("Слишком много счетов");
+        if (accounts.size() > 16384) throw new IOException("Слишком много счетов");
         for (var entry : accounts.entrySet()) {
             var a = object(entry.getValue()); number(a, "cash", 0, 1_000_000_000_000L);
             var mail = object(required(a, "mailbox"));
@@ -68,6 +68,15 @@ public final class StateJson {
             var journal = array(required(a, "journal"));
             if (journal.size() > 200) throw new IOException("Слишком длинный журнал");
             for (var j : journal) text(j, 512);
+            // Reputation: additive in schema 6. Keys must be known sectors; points are bounded.
+            if(a.has("reputation")) {
+                if(o.get("schema").getAsInt()<6) throw new IOException("Поле reputation требует schema 6");
+                var reputation=object(required(a,"reputation"));
+                for(var r:reputation.entrySet()) {
+                    if(!List.of("farm","mine","build","wild").contains(r.getKey())) throw new IOException("Неизвестная гильдия в репутации: " + r.getKey());
+                    integer(r.getValue(),0,9999);
+                }
+            }
             // Additive migration: old accounts have no favorites; explicit null/corrupt lists are rejected.
             if(a.has("favorites")) {
                 var favorites=array(required(a,"favorites"));
@@ -88,18 +97,46 @@ public final class StateJson {
             var contractFunds=object(required(o,"contractFunds"));
             if(o.get("contractDay").getAsLong()>=0)for(String sector:List.of("farm","mine","build","wild"))number(contractFunds,sector,0,100_000_000);
             var contracts=array(required(o,"contracts"));if(contracts.size()>4096)throw new IOException("Слишком много контрактов");
-            for(var entry:contracts){var c=object(entry);number(c,"id",1,Long.MAX_VALUE-10000);string(c,"owner",64);string(c,"item",128);string(c,"sector",8);number(c,"count",1,512);number(c,"delivered",0,511);number(c,"unitPrice",1,200_000_000);number(c,"expires",1,Long.MAX_VALUE-1000);number(c,"acceptedDay",-1,Long.MAX_VALUE/24);}
+            for(var entry:contracts){var c=object(entry);number(c,"id",1,Long.MAX_VALUE-10000);string(c,"owner",64);string(c,"item",128);string(c,"sector",8);number(c,"count",1,512);number(c,"delivered",0,511);number(c,"unitPrice",1,200_000_000);number(c,"expires",1,Long.MAX_VALUE-1000);number(c,"acceptedDay",-1,Long.MAX_VALUE/24);
+                if(c.has("bulk")){if(schema<6)throw new IOException("Поле bulk требует schema 6");if(!c.get("bulk").isJsonPrimitive()||!c.get("bulk").getAsJsonPrimitive().isBoolean())throw new IOException("Некорректный bulk");}}
         } else {
             // New fields must not be smuggled into an old schema and silently discarded on migration.
             for(String key:List.of("contracts","contractFunds","contractDay","contractRandomState"))if(o.has(key))throw new IOException("Поля контрактов требуют schema 2");
         }
-        if(schema==3) {
+        if(schema>=3) {
             var stock=object(required(o,"warehouseStock"));var reserved=object(required(o,"warehouseReserved"));
             if(stock.size()>512||reserved.size()>512)throw new IOException("Слишком много складских записей");
             for(var entry:stock.entrySet()){if(entry.getKey().length()>128)throw new IOException("Некорректный товар склада");real(entry.getValue(),0,1_000_000);}
             for(var entry:reserved.entrySet()){if(entry.getKey().length()>128)throw new IOException("Некорректный товар склада");integer(entry.getValue(),0,1_000_000);}
         } else {
             for(String key:List.of("warehouseStock","warehouseReserved"))if(o.has(key))throw new IOException("Поля складов требуют schema 3");
+        }
+        if(schema>=5) {
+            var loans=array(required(o,"loans"));
+            if(loans.size()>256)throw new IOException("Слишком много кредитов");
+            for(var entry:loans){
+                var l=object(entry);
+                number(l,"id",1,Long.MAX_VALUE-10000);string(l,"owner",64);
+                number(l,"principal",1,1_000_000_000_000L);number(l,"interest",0,1_000_000_000_000L);number(l,"fee",0,1_000_000_000_000L);
+                number(l,"takenAt",0,Long.MAX_VALUE-10000);number(l,"due",0,Long.MAX_VALUE-10000);
+                string(l,"sector",8);
+                if(!List.of("farm","mine","build","wild").contains(l.get("sector").getAsString()))throw new IOException("Некорректный сектор кредита");
+                if(!List.of("open","overdue","repaid","defaulted").contains(l.get("status").getAsString()))throw new IOException("Некорректный статус кредита");
+                if(l.get("due").getAsLong()<l.get("takenAt").getAsLong())throw new IOException("Кредит: срок позднее выдачи");
+            }
+        } else {
+            if(o.has("loans"))throw new IOException("Поле loans требует schema 5");
+        }
+        if(schema>=4) {
+            var events=array(required(o,"longEvents"));
+            if(events.size()>2)throw new IOException("Слишком много долгосрочных событий");
+            for(var entry:events){
+                var v=object(entry);string(v,"type",32);string(v,"sector",8);number(v,"start",0,Long.MAX_VALUE-10000);
+                if(!List.of("mine_collapse","settlement","trade_route").contains(v.get("type").getAsString()))throw new IOException("Неизвестный тип события");
+            }
+            real(required(o,"foodResidual"),1,1.6);real(required(o,"routeResidual"),1,1.3);
+        } else {
+            for(String key:List.of("longEvents","foodResidual","routeResidual"))if(o.has(key))throw new IOException("Поля долгосрочных событий требуют schema 4");
         }
         try { var result=MarketStore.GSON.fromJson(o, MarketState.class);result.schema=schema;return result; }
         catch (RuntimeException ex) { throw new IOException("Невозможно прочитать экономику", ex); }

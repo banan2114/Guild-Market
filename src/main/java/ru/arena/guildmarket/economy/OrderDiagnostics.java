@@ -14,9 +14,9 @@ public final class OrderDiagnostics {
         }
         if(!engine.config.npcBuyers)return new Status("Покупатели выключены","NPC-покупатели отключены. В одиночной игре лот не продастся, пока их не включить. Можно снять в почту.");
         long quote=engine.quote(order.item).price;
-        if(order.unitPrice>Math.round(quote*1.16)){
+        if(order.unitPrice>Math.round(quote*MarketEngine.NPC_WILLINGNESS_MAX)){
             label="Цена выше спроса";reasons.add("Цена выше текущего максимума спроса NPC. Снижение требует снятия и нового размещения с комиссией.");
-        }else if(order.unitPrice>Math.round(quote*.96)){
+        }else if(order.unitPrice>Math.round(quote*MarketEngine.NPC_WILLINGNESS_MIN)){
             label="Цена зависит от спроса";reasons.add("Цена в случайном диапазоне спроса: покупка не гарантирована.");
         }
         if(engine.state.buyerFunds<order.unitPrice){label="Не хватает бюджета";reasons.add("Бюджета NPC сейчас не хватит на 1 шт. Пополнение — каждые 24 рыночных часа.");}

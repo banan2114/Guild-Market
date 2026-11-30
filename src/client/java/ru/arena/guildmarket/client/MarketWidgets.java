@@ -16,6 +16,7 @@ final class MarketWidgets {
             int bg=!active?0xff202b2d:isHovered()||isFocused()?0xff3b5758:accent?0xff284c42:0xff273639;
             c.fill(getX(),getY(),getX()+width,getY()+height,bg);
             if(accent&&active)c.fill(getX(),getY()+height-1,getX()+width,getY()+height,GREEN);
+            if(isFocused()&&active){c.fill(getX(),getY(),getX()+width,getY()+1,GOLD);c.fill(getX(),getY()+height-1,getX()+width,getY()+height,GOLD);c.fill(getX(),getY(),getX()+1,getY()+height,GOLD);c.fill(getX()+width-1,getY(),getX()+width,getY()+height,GOLD);}
             var tr=MinecraftClient.getInstance().textRenderer;
             String label=tr.trimToWidth(getMessage().getString(),Math.max(0,width-6));
             c.drawText(tr,label,getX()+(width-tr.getWidth(label))/2,getY()+(height-8)/2,active?WHITE:0xff687775,false);

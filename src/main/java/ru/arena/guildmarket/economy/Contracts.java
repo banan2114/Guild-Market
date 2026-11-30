@@ -5,7 +5,10 @@ import static ru.arena.guildmarket.economy.MarketState.*;
 
 /** Four public daily offers, at most two accepted per owner. Full reward is reserved at acceptance.
  * Partial deliveries pay a fixed integer unit price. Unspent old-day reserves are retired, never
- * added to a later day's fresh budget. No acceptance fee, sales tax, debt or failure penalty. */
+ * added to a later day's fresh budget. No acceptance fee, sales tax, debt or failure penalty.
+ *
+ * <p>Every seventh generated contract (id % 7 == 3) is a <b>bulk</b> (крупный заказ): batch ×1.6,
+ * same unit price — no price inflation — accepting it requires reputation «Свой» in that guild. */
 public final class Contracts {
     public static final int ACTIVE_LIMIT=2;
     private static final List<String> SECTORS=List.of("farm","mine","build","wild");
@@ -30,12 +33,19 @@ public final class Contracts {
     private void generate(){
         for(String sector:SECTORS){
             var candidates=e.config.goods.stream().filter(g->g.sector().equals(sector)&&e.quote(g.id()).price<=e.config.contractBudget/2).toList();
+            // A settlement's needs are covered by contracts: bias the build board to its materials.
+            if(sector.equals("build")&&e.longEvents().settlementActive()){
+                var biased=candidates.stream().filter(g->LongEvents.BUILD_MATERIALS.contains(g.id())).toList();
+                if(!biased.isEmpty())candidates=biased;
+            }
             if(candidates.isEmpty())continue;
             var g=candidates.get((int)(random()*candidates.size()));
             long unit=Math.max(1,Math.round(e.quote(g.id()).price*(e.config.contractRewardMin+random()*(e.config.contractRewardMax-e.config.contractRewardMin))));
             int count=(int)Math.min(Math.min(512,Math.max(16,g.liquidity()*8)),e.config.contractBudget/unit);
             if(count<1)continue;
-            Contract c=new Contract();c.id=e.state.nextId++;c.item=g.id();c.sector=sector;c.unitPrice=unit;c.count=count;c.expires=(e.state.contractDay+1)*24;
+            Contract c=new Contract();c.id=e.state.nextId++;c.item=g.id();c.sector=sector;c.unitPrice=unit;
+            if(c.id%7==3){c.bulk=true;count=(int)Math.min(Math.min(512,Math.max(1,Math.round(count*1.6))),e.config.contractBudget/unit);if(count<1)continue;}
+            c.count=count;c.expires=(e.state.contractDay+1)*24;
             e.state.contracts.add(c);
         }
     }
@@ -45,6 +55,8 @@ public final class Contracts {
         if(!e.config.contractsEnabled)throw new IllegalArgumentException("Новые контракты отключены в настройках");
         Contract c=find(id);
         if(!c.owner.isEmpty()||c.expires<=e.state.hour)throw new IllegalArgumentException("Заказ уже принят или истёк");
+        if(c.bulk&&Reputation.tier(e.account(owner),c.sector)<Reputation.BULK_TIER)
+            throw new IllegalArgumentException("Крупный заказ: нужна репутация «Свой» в гильдии «"+MarketEngine.sectorName(c.sector)+"»");
         if(e.state.contracts.stream().filter(v->owner.equals(v.owner)).count()>=ACTIVE_LIMIT)throw new IllegalArgumentException("Не более двух активных контрактов");
         long reserve=c.unitPrice*c.count;long funds=e.state.contractFunds.get(c.sector);
         if(funds<reserve)throw new IllegalArgumentException("Не хватает бюджета контрактов гильдии");
@@ -68,6 +80,7 @@ public final class Contracts {
         long pay=checkDelivery(owner,id,item,count,expectedPrice);Contract c=find(id);
         e.account(owner).cash+=pay;c.delivered+=count;
         e.warehouses().deliverReserved(item,count);
+        Reputation.adjust(e.account(owner),c.sector,Math.max(1,count/16),e);
         e.log(e.account(owner),"Контракт #"+c.id+": сдано "+count+" "+e.good(item).name()+", +"+MarketEngine.money(pay)+"; всего "+c.delivered+"/"+c.count+(c.delivered==c.count?". Выполнен.":"."));
         if(c.delivered==c.count)e.state.contracts.remove(c);
         return pay;

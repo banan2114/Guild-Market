@@ -24,11 +24,12 @@ final class ListingScreen extends MarketChildScreen {
     private long total(){return count()>0&&unit()>0?TradeMath.total(unit(),count()):0;}
     private long fee(){return TradeMath.listingFee(total(),parent.data().listingFee());}
     @Override protected void init(){
-        bounds(380,232);var focus=getFocused();clearChildren();setFocused(null);
+        bounds(380,244);var focus=getFocused();clearChildren();setFocused(null);
         if(amount==null){amount=new TextFieldWidget(textRenderer,x+12,y+61,61,18,Text.literal("Количество"));amount.setMaxLength(2);amount.setTextPredicate(s->s.matches("[0-9]*"));amount.setText(Integer.toString(initialCount));}
         if(price==null){price=new TextFieldWidget(textRenderer,x+85,y+61,w-98,18,Text.literal("Цена за одну штуку"));price.setMaxLength(12);price.setTextPredicate(s->s.matches("[0-9]*([.,][0-9]{0,2})?"));price.setText(String.format(Locale.ROOT,"%.2f",row().price()/100.0));}
         amount.setPosition(x+12,y+61);price.setPosition(x+85,y+61);price.setWidth(w-98);addDrawableChild(amount);addDrawableChild(price);
-        button(x+w-134,y+87,122,"Как на рынке",false,()->price.setText(String.format(Locale.ROOT,"%.2f",row().price()/100.0)));
+        button(x+12,y+83,54,"Макс.",false,()->amount.setText(Integer.toString(Math.min(64,available(row())))));
+        button(x+w-134,y+103,122,"Как на рынке",false,()->price.setText(String.format(Locale.ROOT,"%.2f",row().price()/100.0)));
         button(x+12,y+h-30,(w-30)/2,"Назад",false,this::close);
         submit=button(x+18+(w-30)/2,y+h-30,(w-30)/2,"Далее…",true,()->{
             if(!reason().isEmpty())return;var v=parent.data();long gross=total(),tax=TradeMath.roundedCharge(gross,v.salesTax());
@@ -45,10 +46,10 @@ final class ListingScreen extends MarketChildScreen {
     @Override public void tick(){super.tick();update();}
     @Override public void render(DrawContext c,int mx,int my,float delta){
         update();panel(c);text(c,row().name()+(fromMail?" · в почте ":" · с собой ")+available(row()),x+12,y+31,WHITE,w-24);text(c,"Количество",x+12,y+48,MUTED,65);text(c,"Цена за штуку, кр.",x+85,y+48,MUTED,w-100);
-        text(c,"Ориентир: "+MarketScreen.money(row().price()),x+12,y+93,MUTED,w-153);
-        text(c,"Комиссия: "+MarketScreen.money(fee()),x+12,y+116,GOLD,w-24);
-        String why=reason();text(c,why.isEmpty()?"Нужно дождаться покупателя.":why,x+12,y+136,why.isEmpty()?MUTED:RED,w-24);
-        if(h>216)text(c,"Срок: "+HistoryUi.duration(parent.data().lifetime(),parent.data().ticksPerHour()),x+12,y+154,MUTED,w-24);
+        text(c,"Ориентир: "+MarketScreen.money(row().price()),x+12,y+109,MUTED,w-153);
+        text(c,"Комиссия: "+MarketScreen.money(fee()),x+12,y+130,GOLD,w-24);
+        String why=reason();text(c,why.isEmpty()?"Нужно дождаться покупателя.":why,x+12,y+148,why.isEmpty()?MUTED:RED,w-24);
+        text(c,"Срок: "+HistoryUi.duration(parent.data().lifetime(),parent.data().ticksPerHour()),x+12,y+166,MUTED,w-24);
         super.render(c,mx,my,delta);
     }
 }
