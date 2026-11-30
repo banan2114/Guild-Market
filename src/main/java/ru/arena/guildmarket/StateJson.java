@@ -44,7 +44,7 @@ public final class StateJson {
     }
     public static MarketState decode(String text) throws IOException {
         JsonObject o = object(parse(text));
-        number(o, "schema", 1, 4); number(o, "hour", 0, Long.MAX_VALUE - 10000);
+        number(o, "schema", 1, 5); number(o, "hour", 0, Long.MAX_VALUE - 10000);
         number(o, "tickRemainder", 0, 72000); number(o, "randomState", Long.MIN_VALUE, Long.MAX_VALUE);
         number(o, "nextId", 1, Long.MAX_VALUE - 10000); number(o, "buyerFunds", 0, 100_000_000);
         // v0.1.0 has no revision. Migration is additive and does not reset assets.
@@ -101,7 +101,23 @@ public final class StateJson {
         } else {
             for(String key:List.of("warehouseStock","warehouseReserved"))if(o.has(key))throw new IOException("Поля складов требуют schema 3");
         }
-        if(schema==4) {
+        if(schema>=5) {
+            var loans=array(required(o,"loans"));
+            if(loans.size()>256)throw new IOException("Слишком много кредитов");
+            for(var entry:loans){
+                var l=object(entry);
+                number(l,"id",1,Long.MAX_VALUE-10000);string(l,"owner",64);
+                number(l,"principal",1,1_000_000_000_000L);number(l,"interest",0,1_000_000_000_000L);number(l,"fee",0,1_000_000_000_000L);
+                number(l,"takenAt",0,Long.MAX_VALUE-10000);number(l,"due",0,Long.MAX_VALUE-10000);
+                string(l,"sector",8);
+                if(!List.of("farm","mine","build","wild").contains(l.get("sector").getAsString()))throw new IOException("Некорректный сектор кредита");
+                if(!List.of("open","overdue","repaid","defaulted").contains(l.get("status").getAsString()))throw new IOException("Некорректный статус кредита");
+                if(l.get("due").getAsLong()<l.get("takenAt").getAsLong())throw new IOException("Кредит: срок позднее выдачи");
+            }
+        } else {
+            if(o.has("loans"))throw new IOException("Поле loans требует schema 5");
+        }
+        if(schema==4 || schema==5) {
             var events=array(required(o,"longEvents"));
             if(events.size()>2)throw new IOException("Слишком много долгосрочных событий");
             for(var entry:events){

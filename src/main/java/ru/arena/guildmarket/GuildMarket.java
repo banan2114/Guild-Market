@@ -107,7 +107,7 @@ public final class GuildMarket implements ModInitializer {
     }
     private boolean ready(ServerPlayerEntity p, UUID token) {
         if (!ServerPlayNetworking.canSend(p, Reply.ID)) {
-            p.sendMessage(Text.literal("Нужны одинаковые Guild Market 0.5.0 и Fabric API на клиенте/сервере."), false); return false;
+            p.sendMessage(Text.literal("Нужны одинаковые Guild Market 0.6.0 и Fabric API на клиенте/сервере."), false); return false;
         }
         if (engine == null) { p.sendMessage(Text.literal(error == null ? "Рынок ещё не готов" : error), false); return false; }
         if (error != null) { send(p, error, false, token); p.sendMessage(Text.literal(error), false); return false; }
@@ -192,6 +192,14 @@ public final class GuildMarket implements ModInitializer {
                         case "contract_cancel" -> {
                             staged.contracts().abandon(who,r.id());yield "Контракт прекращён без штрафа. Выплаченное осталось у вас.";
                         }
+                        case "loan_take" -> {
+                            long loanId = staged.bank().take(who, r.value(), r.id());
+                            yield "Кредит #" + loanId + " выдан. Возвращайте вовремя: иначе гильдия изымет товар из почты.";
+                        }
+                        case "loan_repay" -> {
+                            staged.bank().repay(who);
+                            yield "Кредит возвращён досрочно. Проценты выплачены.";
+                        }
                         case "claim" -> claim(staged, who, inventory, null, Integer.MAX_VALUE);
                         case "claim_item" -> claim(staged, who, inventory, r.item(), r.count());
                         default -> throw new IllegalArgumentException("Неизвестное действие");
@@ -228,7 +236,9 @@ public final class GuildMarket implements ModInitializer {
             engine.config.ticksPerHour, engine.config.ticksPerHour - engine.state.tickRemainder, engine.state.buyerFunds, engine.config.maxOrders, engine.config.orderLifetimeHours,
             rows, offers, orders, List.copyOf(a.journal),
             engine.state.contracts.stream().filter(c->who.equals(c.owner)||(engine.config.contractsEnabled&&c.owner.isEmpty()&&c.expires>engine.state.hour)).map(c->new MarketView.ContractRow(c.id,c.item,c.sector,c.count,c.delivered,c.unitPrice,c.expires,!c.owner.isEmpty())).toList(),
-            engine.config.contractsEnabled,(engine.state.hour/24+1)*24,engine.config.contractLifetimeHours,engine.config.warehousesEnabled,engine.config.longEventsEnabled,engine.longEvents().news());
+            engine.config.contractsEnabled,(engine.state.hour/24+1)*24,engine.config.contractLifetimeHours,engine.config.warehousesEnabled,engine.config.longEventsEnabled,engine.longEvents().news(),
+            engine.config.bankEnabled,engine.config.bankMinLoan,engine.config.bankMaxLoan,
+            engine.state.loans.stream().filter(l->l.owner.equals(who)&&(l.status.equals("open")||l.status.equals("overdue"))).map(l->new MarketView.LoanRow(l.id,l.principal,l.interest,l.fee,l.takenAt,l.due,l.sector,l.status)).toList());
         ServerPlayNetworking.send(p, new Reply(NETWORK_JSON.toJson(view), open, token));
     }
 }

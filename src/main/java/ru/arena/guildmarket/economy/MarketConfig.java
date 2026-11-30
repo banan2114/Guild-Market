@@ -14,6 +14,10 @@ public final class MarketConfig {
      * behaviour and consumes no extra RNG; persisted events and residuals are kept but inert. */
     /** Stage 4: price elasticity, substitution groups and derived fuel demand.
      * Every mechanism is a bounded pure function of quotes; disabling restores 0.4.0 behaviour. */
+    /** Stage 6: guild bank — loans funded from (and repaid into) guild sector funds. */
+    public boolean bankEnabled = true;
+    public long bankMinLoan = 250_000;
+    public long bankMaxLoan = 1_000_000;
     public boolean elasticityEnabled = true;
     public boolean longEventsEnabled = true;
     public double contractRewardMin = 2.0;
@@ -45,7 +49,8 @@ public final class MarketConfig {
                 || startingBalance < 0 || startingBalance > 100_000_000
                 || guildBudget < 100 || guildBudget > 100_000_000
                 || buyerBudget < 100 || buyerBudget > 100_000_000
-                || maxOrders < 1 || maxOrders > 64 || orderLifetimeHours < 1 || orderLifetimeHours > 720)
+                || maxOrders < 1 || maxOrders > 64 || orderLifetimeHours < 1 || orderLifetimeHours > 720
+                || bankMinLoan < 100 || bankMaxLoan < bankMinLoan || bankMaxLoan > 100_000_000)
             throw new IllegalArgumentException("Некорректные настройки рынка");
         if (goods == null || goods.isEmpty() || goods.size() > 128) throw new IllegalArgumentException("Каталог: от 1 до 128 товаров");
         Set<String> ids = new HashSet<>();

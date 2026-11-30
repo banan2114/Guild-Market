@@ -25,7 +25,8 @@ public final class MarketEngine {
         this.config = config;
         this.state = state;
         if(state.schema==1)state.schema=2;
-        if (state.schema < 2 || state.schema > 4) throw new IllegalArgumentException("Неизвестная версия сохранения");
+        if (state.schema < 2 || state.schema > 5) throw new IllegalArgumentException("Неизвестная версия сохранения");
+        if (state.loans == null) state.loans = new ArrayList<>();
         for (var g : config.goods) {
             catalog.put(g.id(), g);
             state.quotes.computeIfAbsent(g.id(), id -> {
@@ -44,9 +45,14 @@ public final class MarketEngine {
         else warehouses().fillMissing();
         if (state.schema == 3) { longEvents().migrate(); state.schema = 4; }
         else longEvents().fillMissing();
+        if (state.schema == 4) state.schema = 5;
         validateState();
     }
 
+    /** Stage 6: guild bank — loans funded from (and repaid into) guild sector funds. */
+    public Bank bank(){return new Bank(this);}
+    static String[] sectorIds() { return SECTORS.clone(); }
+    static IllegalArgumentException failFor(String msg) { return new IllegalArgumentException(msg); }
     public Contracts contracts(){return new Contracts(this);}
     public Warehouses warehouses(){return new Warehouses(this);}
     public LongEvents longEvents(){return new LongEvents(this);}
@@ -96,6 +102,7 @@ public final class MarketEngine {
         contracts().validate(ids);
         warehouses().validate();
         longEvents().validate();
+        bank().validate(ids);
         for (var g : config.goods) {
             Quote q = quote(g.id());
             if (q.price < 1 || q.price > 40_000_000 || Math.abs(q.pressure) > 1.000001 || !Double.isFinite(q.momentum) || !Double.isFinite(q.pressure) || q.history == null || q.history.isEmpty() || q.history.size() > 48 || q.history.stream().anyMatch(p -> p == null || p < 1) || q.soldThisHour < 0 || q.soldThisHour > 384)
@@ -270,6 +277,7 @@ public final class MarketEngine {
         state.offers.removeIf(o -> o.expires <= state.hour || !config.npcListings);
         replenishOffers();
         contracts().advance();
+        bank().advance();
     }
     private void expireOrders() {
         var it = state.orders.iterator();

@@ -124,9 +124,9 @@ class LongEventsTest {
         var a=e.account("a");a.cash=999;a.mailbox.put(W,5);a.favorites.add(W);
         e.state.warehouseStock.put(IRON,123.0);
         var json=MarketStore.GSON.toJsonTree(e.state).getAsJsonObject();json.addProperty("schema",3);
-        for(String key:List.of("longEvents","foodResidual","routeResidual"))json.remove(key);
+        for(String key:List.of("longEvents","foodResidual","routeResidual","loans"))json.remove(key);
         var loaded=new MarketEngine(e.config,StateJson.decode(json.toString()));
-        assertEquals(4,loaded.state.schema);assertTrue(loaded.state.longEvents.isEmpty());
+        assertEquals(5,loaded.state.schema);assertTrue(loaded.state.longEvents.isEmpty());
         assertEquals(1.0,loaded.state.foodResidual);assertEquals(1.0,loaded.state.routeResidual);
         assertEquals(MarketStore.GSON.toJson(a),MarketStore.GSON.toJson(loaded.account("a")));
         assertEquals(123.0,stock(loaded,IRON));assertEquals(c.count,loaded.warehouses().reserved(c.item));

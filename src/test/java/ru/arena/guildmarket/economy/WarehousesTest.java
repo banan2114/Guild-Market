@@ -104,9 +104,9 @@ class WarehousesTest {
     @Test void schemaTwoMigrationKeepsAssetsAndDerivesReservations()throws Exception{
         var e=fresh();var c=e.state.contracts.getFirst();e.contracts().accept("a",c.id);e.contracts().deliver("a",c.id,c.item,1,c.unitPrice);
         var a=e.account("a");a.cash=12345;a.mailbox.put(W,7);a.favorites.add(W);
-        var json=MarketStore.GSON.toJsonTree(e.state).getAsJsonObject();json.addProperty("schema",2);json.remove("warehouseStock");json.remove("warehouseReserved");for(String key:List.of("longEvents","foodResidual","routeResidual"))json.remove(key);
+        var json=MarketStore.GSON.toJsonTree(e.state).getAsJsonObject();json.addProperty("schema",2);json.remove("warehouseStock");json.remove("warehouseReserved");json.remove("loans");json.remove("loans");for(String key:List.of("longEvents","foodResidual","routeResidual","loans"))json.remove(key);
         var loaded=new MarketEngine(e.config,StateJson.decode(json.toString()));
-        assertEquals(4,loaded.state.schema);assertEquals(MarketStore.GSON.toJson(a),MarketStore.GSON.toJson(loaded.account("a")));
+        assertEquals(5,loaded.state.schema);assertEquals(MarketStore.GSON.toJson(a),MarketStore.GSON.toJson(loaded.account("a")));
         assertEquals(c.count-1,loaded.warehouses().reserved(c.item));
         assertTrue(stock(loaded,c.item)<=loaded.warehouses().capacity(c.item)-(c.count-1)+1e-9);
         assertEquals(loaded.warehouses().target(W),stock(loaded,W));loaded.validateState();

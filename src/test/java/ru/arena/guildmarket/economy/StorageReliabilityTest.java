@@ -61,7 +61,7 @@ class StorageReliabilityTest {
     }
     @Test void excessiveNestingAndUnknownSchemaAreRejected() throws Exception {
         assertThrows(IOException.class,()->StateJson.parse("[".repeat(40)+"1"+"]".repeat(40)));
-        var t=json(fresh());t.addProperty("schema",5);Path p=dir.resolve("market.json");Files.writeString(p,t.toString());assertThrows(IOException.class,()->new MarketStore(p).load());
+        var t=json(fresh());t.addProperty("schema",6);Path p=dir.resolve("market.json");Files.writeString(p,t.toString());assertThrows(IOException.class,()->new MarketStore(p).load());
     }
     @Test void malformedUtf8IsNotSilentlyReplaced() throws Exception {
         Path p=dir.resolve("market.json");Files.write(p,new byte[]{'{','"',(byte)0xc3,(byte)0x28,'"',':','1','}'});assertThrows(IOException.class,()->new MarketStore(p).load());

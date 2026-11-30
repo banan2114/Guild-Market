@@ -3,13 +3,15 @@ package ru.arena.guildmarket.economy;
 import java.util.*;
 
 public final class MarketState {
-    public int schema = 4;
+    public int schema = 5;
     /** Active long-term events (Stage 3); see LongEvents. Persisted so deadlines survive reloads. */
     public List<LongEvent> longEvents = new ArrayList<>();
     /** Permanent extra food consumption left by completed settlements (1.0 = none). */
     public double foodResidual = 1.0;
     /** Permanent extra wild-goods supply left by completed trade routes (1.0 = none). */
     public double routeResidual = 1.0;
+    /** Bank loans (Stage 6): principals are re-allocated from guild sector funds, never printed. */
+    public List<Loan> loans = new ArrayList<>();
     /** Guild warehouse stock per good, fractional units; see Warehouses for the model. */
     public Map<String, Double> warehouseStock = new LinkedHashMap<>();
     /** Capacity reserved for accepted contracts (remaining delivery count). */
@@ -34,6 +36,22 @@ public final class MarketState {
     public double eventFactor = 1;
     public long eventUntil;
 
+    public static final class Loan {
+        public long id;
+        public String owner = "";
+        public long principal;
+        /** Flat interest set at issuance; never compounds. */
+        public long interest;
+        /** Issuance fee collected at issuance. */
+        public long fee;
+        public long takenAt;
+        /** Hour the loan is due; after a missed payment this is extended once by 24h grace. */
+        public long due;
+        /** Sector whose guild funds provided (and later receive) the money. */
+        public String sector = "";
+        /** open → overdue (grace 24h, +5% penalty applied once) → defaulted (mailbox seized, rest forgiven) | repaid */
+        public String status = "open";
+    }
     public static final class LongEvent {
         public String type = "";
         public String sector = "";
