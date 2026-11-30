@@ -36,11 +36,11 @@ final class BankScreen extends MarketChildScreen {
         if (active == null) {
             for (int i = 0; i < amounts().size(); i++) {
                 int index = i;
-                amountButtons.add(button(x + 10 + i * 128, y + 58, 118, MarketScreen.money(amounts().get(i)), amountIndex == i, () -> { amountIndex = index; init(); }));
+                amountButtons.add(button(x + 10 + i * 128, y + 70, 118, MarketScreen.money(amounts().get(i)), amountIndex == i, () -> { amountIndex = index; init(); }));
             }
             for (int i = 0; i < TERMS.length; i++) {
                 int index = i;
-                termButtons.add(button(x + 10 + i * 128, y + 88, 118, TERMS[i] + " ч · " + RATE_PCT[i] + "%", termIndex == i, () -> { termIndex = index; init(); }));
+                termButtons.add(button(x + 10 + i * 128, y + 106, 118, TERMS[i] + " ч · " + RATE_PCT[i] + "%", termIndex == i, () -> { termIndex = index; init(); }));
             }
             button(x + 10, y + h - 58, w - 20, "Взять кредит: " + MarketScreen.money(principal()), true, this::take);
         } else {
@@ -93,19 +93,19 @@ final class BankScreen extends MarketChildScreen {
                 ? "Просрочен: пеня +5% уже добавлена. После отсрочки гильдия изымет товар из почты на сумму долга."
                 : "Один активный кредит на счёт. Досрочное погашение — без штрафа.";
             wrapped(c, state, x + 12, y + 122, w - 24, active.status().equals("overdue") ? RED : MUTED);
-            text(c, status, x + 10, y + h - 77, MUTED, w - 20);
         } else {
             text(c, "Выдача кредитов", x + w - 135, y + 12, GOLD, 130);
-            wrapped(c, "Гильдия выдаёт кредиты из своего бюджета. Деньги не печатаются: заём уменьшает скупку на сегодня, возврат пополняет бюджет снова.", x + 12, y + 36, w - 24, MUTED);
-            text(c, "Сумма:", x + 12, y + 46, MUTED, w - 24);
-            text(c, "Срок и ставка:", x + 12, y + 78, MUTED, w - 24);
-            text(c, "Итого: " + MarketScreen.money(principal()) + " + " + MarketScreen.money(interest()) + " процентов · комиссия " + MarketScreen.money(fee()), x + 12, y + 116, WHITE, w - 24);
-            text(c, "Вернуть: " + MarketScreen.money(principal() + interest()) + " до Ч" + (parent.data().hour() + TERMS[termIndex]), x + 12, y + 132, GOLD, w - 24);
-            text(c, "Один активный кредит. При невозврате гильдия изымает товар из почты; остаток долга списывается.", x + 12, y + 150, MUTED, w - 24);
-            text(c, "Репутация гильдий: −1% к процентам за ранг (до −2 п.п.), комиссия снята на «Уважаемый»+.", x + 12, y + 166, MUTED, w - 24);
-            String reason = reason(); if (!reason.isEmpty()) text(c, reason, x + 12, y + 180, RED, w - 24);
+            text(c, "Кредиты выдаёт гильдия из своего бюджета.", x + 12, y + 28, MUTED, w - 24);
+            text(c, "Деньги не печатаются; возврат пополняет бюджет.", x + 12, y + 42, MUTED, w - 24);
+            text(c, "Сумма:", x + 12, y + 58, MUTED, w - 24);
+            text(c, "Срок и ставка:", x + 12, y + 96, MUTED, w - 24);
+            text(c, "Итого: " + MarketScreen.money(principal()) + " + " + MarketScreen.money(interest()) + " процентов · комиссия " + MarketScreen.money(fee()), x + 12, y + 132, WHITE, w - 24);
+            text(c, "Вернуть: " + MarketScreen.money(principal() + interest()) + " до Ч" + (parent.data().hour() + TERMS[termIndex]), x + 12, y + 148, GOLD, w - 24);
+            text(c, "Один активный кредит. Невозврат: изъятие из почты.", x + 12, y + 164, MUTED, w - 24);
+            text(c, "Репутация: −1%/ранг к процентам; на «Уважаемом» комиссия снята.", x + 12, y + 180, MUTED, w - 24);
+            String reason = reason(); if (!reason.isEmpty()) text(c, reason, x + 12, y + 196, RED, w - 24);
         }
-        text(c, status.isEmpty() ? "Гильдия пополняет бюджет каждые 24 часа" : status, x + 10, y + h - 43, MUTED, w - 20);
+        text(c, status.isEmpty() ? "Гильдия пополняет бюджет каждые 24 часа" : status, x + 10, y + h - 77, MUTED, w - 20);
         super.render(c, mx, my, delta);
     }
 }
