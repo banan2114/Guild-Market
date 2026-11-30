@@ -65,6 +65,12 @@ public final class GuildMarket implements ModInitializer {
                     if(error==null) for(var line:engine.drainNews()) for(var online:server.getPlayerManager().getPlayerList())
                         if(engine.state.accounts.containsKey(owner(online)))
                             online.sendMessage(Text.literal(line).formatted(net.minecraft.util.Formatting.GOLD),false);
+                    if(error==null) for(var note:engine.drainPersonal()) {
+                        ServerPlayerEntity target;
+                        try { target=server.getPlayerManager().getPlayer(UUID.fromString(note.owner())); }
+                        catch(IllegalArgumentException invalidOwner) { continue; }
+                        if(target!=null) target.sendMessage(Text.literal(note.text()).formatted(net.minecraft.util.Formatting.GOLD),false);
+                    }
                     if(error==null && engine.config.returnNotifications) for(var summary:ReturnNotifications.summarize(returns)) {
                         ServerPlayerEntity player;
                         try { player=server.getPlayerManager().getPlayer(UUID.fromString(summary.owner())); }
@@ -260,7 +266,7 @@ public final class GuildMarket implements ModInitializer {
             engine.config.bankEnabled,engine.config.bankMinLoan,engine.config.bankMaxLoan,
             engine.state.loans.stream().filter(l->l.owner.equals(who)&&(l.status.equals("open")||l.status.equals("overdue"))).map(l->new MarketView.LoanRow(l.id,l.principal,l.interest,l.fee,l.takenAt,l.due,l.sector,l.status)).toList(),
             reputationMap(a),(int)engine.bank().previewRebatePp(who),engine.bank().previewFeeWaived(who),
-            Analytics.project(engine.state,who));
+            Analytics.project(engine.state,who),a.deedsMask);
         ServerPlayNetworking.send(p, new Reply(NETWORK_JSON.toJson(view), open, token));
     }
 }

@@ -17,6 +17,11 @@ public final class MarketEngine {
     private final List<String> news = new ArrayList<>();
     public List<String> drainNews() { var result=List.copyOf(news); news.clear(); return result; }
     public void pushNews(String text) { if (text != null && !text.isBlank()) news.add(text); }
+    /** Per-owner notices (chapter completions); routed to that player only, never broadcast. */
+    public record PersonalNote(String owner, String text) {}
+    private final List<PersonalNote> personal = new ArrayList<>();
+    public List<PersonalNote> drainPersonal() { var result=List.copyOf(personal); personal.clear(); return result; }
+    public void pushPersonal(String owner, String text) { if (owner != null && !owner.isEmpty() && text != null && !text.isBlank()) personal.add(new PersonalNote(owner, text)); }
     public static final long MAX_CASH = 1_000_000_000_000L;
     public final MarketConfig config;
     public final MarketState state;
@@ -31,7 +36,7 @@ public final class MarketEngine {
         this.config = config;
         this.state = state;
         if(state.schema==1)state.schema=2;
-        if (state.schema < 2 || state.schema > 7) throw new IllegalArgumentException("Неизвестная версия сохранения");
+        if (state.schema < 2 || state.schema > 8) throw new IllegalArgumentException("Неизвестная версия сохранения");
         if (state.loans == null) state.loans = new ArrayList<>();
         for (var a : state.accounts.values()) if (a.reputation == null) a.reputation = new LinkedHashMap<>();
         for (var g : config.goods) {
@@ -56,6 +61,7 @@ public final class MarketEngine {
         if (state.schema == 5) state.schema = 6;
         if (state.schema == 6) { Analytics.fillMissing(state); state.schema = 7; }
         else Analytics.fillMissing(state);
+        if (state.schema == 7) state.schema = 8; // deedsMask additive: defaults to 0, nothing else to carry over
         validateState();
     }
 
@@ -64,6 +70,7 @@ public final class MarketEngine {
     static String[] sectorIds() { return SECTORS.clone(); }
     static IllegalArgumentException failFor(String msg) { return new IllegalArgumentException(msg); }
     public Contracts contracts(){return new Contracts(this);}
+    public Deeds deeds(){return new Deeds(this);}
     public Warehouses warehouses(){return new Warehouses(this);}
     public LongEvents longEvents(){return new LongEvents(this);}
     /** Stage 4: price elasticity and substitution links (no RNG; inert when disabled). */
@@ -110,6 +117,8 @@ public final class MarketEngine {
             }
         }
         for (var entry : state.accounts.entrySet()) {
+            var acct = entry.getValue();
+            if (acct == null || acct.deedsMask < 0 || acct.deedsMask > 255) throw new IllegalArgumentException("Повреждённая маска «Дела жизни» у «" + entry.getKey() + "»");
             var st = entry.getValue().stats;
             if (st == null) throw new IllegalArgumentException("Повреждённая статистика");
             checkStats(st, "статистика " + entry.getKey());
@@ -372,6 +381,7 @@ public final class MarketEngine {
         replenishOffers();
         contracts().advance();
         bank().advance();
+        for (var entry : state.accounts.entrySet()) deeds().refresh(entry.getKey(), entry.getValue());
     }
     private void expireOrders() {
         var it = state.orders.iterator();

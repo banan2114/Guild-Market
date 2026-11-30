@@ -114,6 +114,7 @@ public final class MarketScreen extends Screen {
         button(x+8,y+h-23,63,18,"История",false,()->client.setScreen(new HistoryScreen(this)));
         button(x+75,y+h-23,73,18,"Контракты",false,()->client.setScreen(new ContractsScreen(this)));
         var bank=button(x+213,y+h-23,50,18,"Кредит",false,()->client.setScreen(new BankScreen(this)));tip(bank,"Занять у гильдии: срок 24–336 ч, шаг 24 ч, ставка 2% за каждые 24 ч. Кредит нужен не каждый день — вкладка не появляется постоянно.");
+        var deeds=button(x+267,y+h-23,44,18,"Дело",false,()->client.setScreen(new DeedsScreen(this)));tip(deeds,"«Дело жизни»: восемь глав пути к званию «Фактор гильдий». Прогресс виден, ничего не прячется.");
         var update=button(x+152,y+h-23,30,18,"Обн",false,()->poll(requests.busy()));tip(update,"Обновить данные. Это не повторяет сделку.");
         var help=button(x+186,y+h-23,23,18,"?",false,()->client.setScreen(new MarketInfoScreen(this,true)));tip(help,"Как устроена торговля");
         var close=button(x+w-76,y+h-23,68,18,"Закрыть",false,this::close);tip(close,"Мир не на паузе. Закрытие окна не отменяет уже отправленную сделку.");

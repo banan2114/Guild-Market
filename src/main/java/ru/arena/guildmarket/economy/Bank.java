@@ -76,11 +76,13 @@ public final class Bank {
     }
     /** Interest rebate, in percentage points, a borrower from {@code owner} would get right now (same rule as {@link #take}). */
     public long previewRebatePp(String owner) {
-        return rebateFor(Reputation.tier(e.account(owner), preferredSector()));
+        var a=e.account(owner);
+        return rebateFor(Reputation.tier(a, preferredSector()) + Deeds.bankBonus(a));
     }
     /** Whether the issuance fee would be waived for {@code owner} right now («Уважаемый» in the funding guild). */
     public boolean previewFeeWaived(String owner) {
-        return Reputation.tier(e.account(owner), preferredSector()) >= Reputation.FEE_WAIVED_TIER;
+        var a=e.account(owner);
+        return Reputation.tier(a, preferredSector()) + Deeds.bankBonus(a) >= Reputation.FEE_WAIVED_TIER;
     }
     /** Interest percent for a term; only multiples of 24 h inside [24, 336] are legal. */
     public static long ratePctFor(long termHours) {
@@ -119,7 +121,7 @@ public final class Bank {
         String sector = preferredSector();
         long best = e.state.guildFunds.get(sector);
         if (best < p) throw MarketEngine.failFor("Гильдия исчерпала выдаваемые средства на сегодня (" + MarketEngine.money(best) + " доступно)");
-        int tier = Reputation.tier(a, sector);
+        int tier = Reputation.tier(a, sector) + Deeds.bankBonus(a);
         long interest = interestFor(p, termHours, tier);
         long fee = feeFor(p, tier);
         if (a.cash < fee) throw MarketEngine.failFor("Недостаточно денег на комиссию " + MarketEngine.money(fee));

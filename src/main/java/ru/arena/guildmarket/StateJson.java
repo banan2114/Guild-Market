@@ -44,7 +44,7 @@ public final class StateJson {
     }
     public static MarketState decode(String text) throws IOException {
         JsonObject o = object(parse(text));
-        number(o, "schema", 1, 7); number(o, "hour", 0, Long.MAX_VALUE - 10000);
+        number(o, "schema", 1, 8); number(o, "hour", 0, Long.MAX_VALUE - 10000);
         number(o, "tickRemainder", 0, 72000); number(o, "randomState", Long.MIN_VALUE, Long.MAX_VALUE);
         number(o, "nextId", 1, Long.MAX_VALUE - 10000); number(o, "buyerFunds", 0, 100_000_000);
         // v0.1.0 has no revision. Migration is additive and does not reset assets.
@@ -96,6 +96,11 @@ public final class StateJson {
                     number(gs,"spent",0,1_000_000_000_000_000_000L);number(gs,"earned",0,1_000_000_000_000_000_000L);
                 }
             }
+            // «Дело жизни»: additive in schema 8. Bits 0..7 only.
+            if(a.has("deedsMask")) {
+                if(o.get("schema").getAsInt()<8) throw new IOException("Поле deedsMask требует schema 8");
+                number(a,"deedsMask",0,255);
+            }
             // Additive migration: old accounts have no favorites; explicit null/corrupt lists are rejected.
             if(a.has("favorites")) {
                 var favorites=array(required(a,"favorites"));
@@ -105,7 +110,7 @@ public final class StateJson {
             }
         }
         var orders = array(required(o, "orders")); var offers = array(required(o, "offers"));
-        if (orders.size() > 4096 || offers.size() > 256) throw new IOException("Слишком большая книга заявок");
+        if (orders.size() > 4096 || offers.size() > 512) throw new IOException("Слишком большая книга заявок");
         for (var entry : orders) listing(object(entry), "owner");
         for (var entry : offers) listing(object(entry), "seller");
         int schema=o.get("schema").getAsInt();

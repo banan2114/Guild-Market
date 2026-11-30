@@ -136,17 +136,18 @@ class AnalyticsTest {
         var json = MarketStore.GSON.toJsonTree(e.state).getAsJsonObject();
         // stats present under schema 6
         var s6 = json.deepCopy(); s6.addProperty("schema", 6); s6.remove("guildStats");
+        s6.getAsJsonObject("accounts").entrySet().forEach(en -> en.getValue().getAsJsonObject().remove("deedsMask"));
         if (s6.has("loans")) s6.getAsJsonArray("loans").forEach(l -> l.getAsJsonObject().remove("penalty"));
         assertThrows(java.io.IOException.class, () -> StateJson.decode(s6.toString()));
         // guildStats present under schema 6
         var s6b = json.deepCopy(); s6b.addProperty("schema", 6);
-        s6b.getAsJsonObject("accounts").entrySet().forEach(en -> en.getValue().getAsJsonObject().remove("stats"));
+        s6b.getAsJsonObject("accounts").entrySet().forEach(en -> { en.getValue().getAsJsonObject().remove("stats"); en.getValue().getAsJsonObject().remove("deedsMask"); });
         if (s6b.has("loans")) s6b.getAsJsonArray("loans").forEach(l -> l.getAsJsonObject().remove("penalty"));
         assertThrows(java.io.IOException.class, () -> StateJson.decode(s6b.toString()));
         // penalty present under schema 6
         e.bank().take("a", 250_000, 24);
         var s6c = MarketStore.GSON.toJsonTree(e.state).getAsJsonObject(); s6c.addProperty("schema", 6);
-        s6c.getAsJsonObject("accounts").entrySet().forEach(en -> en.getValue().getAsJsonObject().remove("stats"));
+        s6c.getAsJsonObject("accounts").entrySet().forEach(en -> { en.getValue().getAsJsonObject().remove("stats"); en.getValue().getAsJsonObject().remove("deedsMask"); });
         s6c.remove("guildStats");
         assertThrows(java.io.IOException.class, () -> StateJson.decode(s6c.toString()));
     }
@@ -156,10 +157,10 @@ class AnalyticsTest {
         var json = MarketStore.GSON.toJsonTree(e.state).getAsJsonObject();
         json.addProperty("schema", 6);
         json.remove("guildStats");
-        json.getAsJsonObject("accounts").entrySet().forEach(en -> { var ao = en.getValue().getAsJsonObject(); ao.remove("stats"); });
+        json.getAsJsonObject("accounts").entrySet().forEach(en -> { var ao = en.getValue().getAsJsonObject(); ao.remove("stats");ao.remove("deedsMask"); });
         if (json.has("loans")) json.getAsJsonArray("loans").forEach(l -> l.getAsJsonObject().remove("penalty"));
         var loaded = new MarketEngine(e.config, StateJson.decode(json.toString()));
-        assertEquals(7, loaded.state.schema);
+        assertEquals(8, loaded.state.schema);
         var a2 = loaded.account("a");
         assertEquals(123_456, a2.cash); assertEquals(7, a2.mailbox.get(WHEAT)); assertEquals(25, Reputation.points(a2, "farm"));
         assertEquals(0, a2.stats.spentOffers); assertTrue(a2.stats.goods.isEmpty());

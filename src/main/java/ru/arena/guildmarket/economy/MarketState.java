@@ -3,7 +3,7 @@ package ru.arena.guildmarket.economy;
 import java.util.*;
 
 public final class MarketState {
-    public int schema = 7;
+    public int schema = 8;
     /** Active long-term events (Stage 3); see LongEvents. Persisted so deadlines survive reloads. */
     public List<LongEvent> longEvents = new ArrayList<>();
     /** Permanent extra food consumption left by completed settlements (1.0 = none). */
@@ -90,6 +90,8 @@ public final class MarketState {
         public Map<String, Integer> reputation = new LinkedHashMap<>();
         /** Lifetime personal money flows (Stage 8, schema 7). */
         public AccountStats stats = new AccountStats();
+        /** «Дело жизни» bitmask of completed chapters; bit i == chapter i (0..7). Additive in schema 8. */
+        public long deedsMask;
     }
     public static final class Order {
         public long id;
