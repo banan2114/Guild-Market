@@ -107,7 +107,7 @@ public final class GuildMarket implements ModInitializer {
     }
     private boolean ready(ServerPlayerEntity p, UUID token) {
         if (!ServerPlayNetworking.canSend(p, Reply.ID)) {
-            p.sendMessage(Text.literal("Нужны одинаковые Guild Market 0.4.0 и Fabric API на клиенте/сервере."), false); return false;
+            p.sendMessage(Text.literal("Нужны одинаковые Guild Market 0.5.0 и Fabric API на клиенте/сервере."), false); return false;
         }
         if (engine == null) { p.sendMessage(Text.literal(error == null ? "Рынок ещё не готов" : error), false); return false; }
         if (error != null) { send(p, error, false, token); p.sendMessage(Text.literal(error), false); return false; }

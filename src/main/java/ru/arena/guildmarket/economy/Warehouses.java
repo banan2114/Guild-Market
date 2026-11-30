@@ -54,7 +54,8 @@ public final class Warehouses {
             // Long-term events shift the real flows; the supply response to a deficit is constrained
             // by the same event (suppliers cannot deliver through a collapse), so stock drains gradually.
             double sf=le.supplyFactor(id),cf=le.consumptionFactor(id);
-            double consumption=base*cf;
+            // Derived demand (stage 4): metal smelting burns extra fuel; one-way, capped, inert when disabled.
+            double consumption=base*cf*e.elasticity().consumptionMultiplier(id);
             double reversion=(target-stock(id))*SUPPLY_REVERSION;
             if(reversion>0)reversion*=Math.min(1.0,sf);
             double supply=base*sf+reversion;

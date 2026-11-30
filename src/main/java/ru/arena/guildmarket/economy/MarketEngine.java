@@ -50,6 +50,8 @@ public final class MarketEngine {
     public Contracts contracts(){return new Contracts(this);}
     public Warehouses warehouses(){return new Warehouses(this);}
     public LongEvents longEvents(){return new LongEvents(this);}
+    /** Stage 4: price elasticity and substitution links (no RNG; inert when disabled). */
+    public Elasticity elasticity(){return new Elasticity(this);}
     public void validateState() {
         if (state.revision < 0 || state.revision > Long.MAX_VALUE - 10000 || state.hour > Long.MAX_VALUE - 10000
             || state.eventSector == null || (!state.eventSector.isEmpty() && !List.of(SECTORS).contains(state.eventSector))
@@ -291,7 +293,7 @@ public final class MarketEngine {
         Map<String,List<Offer>> offersByItem = new HashMap<>();
         if (config.npcListings) for (Offer o : state.offers) if (o.expires > state.hour) offersByItem.computeIfAbsent(o.item, k -> new ArrayList<>()).add(o);
         for (var g : config.goods) {
-            int demand = Math.max(1, (int) (g.liquidity() * (.35 + random() * .8) * wh.demandFactor(g.id())));
+            int demand = Math.max(1, (int) (g.liquidity() * (.35 + random() * .8) * wh.demandFactor(g.id()) * elasticity().demandMultiplier(g.id())));
             long willingness = Math.round(quote(g.id()).price * (.96 + random() * .20));
             // Cheapest NPC supply consumes the same demand pool as player lots.
             record Candidate(long price, long id, Order order, Offer offer) {}

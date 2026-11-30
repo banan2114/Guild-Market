@@ -17,6 +17,7 @@
   "contractsEnabled": true,
   "warehousesEnabled": true,
   "longEventsEnabled": true,
+  "elasticityEnabled": true,
   "contractBudget": 250000,
   "contractLifetimeHours": 40,
   "contractRewardMin": 2.0,

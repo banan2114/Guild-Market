@@ -12,6 +12,9 @@ public final class MarketConfig {
     public boolean warehousesEnabled = true;
     /** Long-term events (Stage 3) shift real supply/consumption flows. Disabling restores 0.3.0
      * behaviour and consumes no extra RNG; persisted events and residuals are kept but inert. */
+    /** Stage 4: price elasticity, substitution groups and derived fuel demand.
+     * Every mechanism is a bounded pure function of quotes; disabling restores 0.4.0 behaviour. */
+    public boolean elasticityEnabled = true;
     public boolean longEventsEnabled = true;
     public double contractRewardMin = 2.0;
     public double contractRewardMax = 2.5;

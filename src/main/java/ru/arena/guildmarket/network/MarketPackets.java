@@ -9,7 +9,8 @@ import java.util.UUID;
 public final class MarketPackets {
     private MarketPackets() {}
     public static final UUID UNSOLICITED = new UUID(0, 0);
-    // Versioned channels: 0.4.0 adds long-term event news to the view; require matching clients.
+    // Versioned channels: v7 adds long-term event news to the view (0.4.0). 0.5.0 (elasticity)
+    // changes no projected fields, so the channel stays v7.
     public record Request(String action, String item, int count, long value, long id, long revision, UUID token) implements CustomPayload {
         public static final Id<Request> ID = new Id<>(Identifier.of("guildmarket", "request_v7"));
         public static final PacketCodec<RegistryByteBuf, Request> CODEC = PacketCodec.of(
