@@ -20,7 +20,7 @@ final class DeedsScreen extends MarketChildScreen {
             var p=Deeds.progress(ch.bit(),v.analytics().totals(),v.reputation());
             int nameColor=claimed?GREEN:ch.finalChapter()?GOLD:WHITE;
             String mark=claimed?"✓":Integer.toString(ch.bit()+1)+".";
-            text(c,mark+" «"+ch.title()+"»",x+12,yy,nameColor,w-140);
+            text(c,mark+" «"+ch.title()+"»",x+12,yy,nameColor,w-170);
             String right;
             if(claimed)right="закрыта";
             else if(ch.bit()==Deeds.TURNOVER||ch.bit()==Deeds.CHARTER)right=MarketScreen.money(p.current())+" / "+MarketScreen.money(p.target());

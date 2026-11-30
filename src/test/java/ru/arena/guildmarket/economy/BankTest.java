@@ -134,7 +134,7 @@ class BankTest {
     @Test void strictJsonGatesLoans() throws Exception {
         var e = quiet(); e.bank().take("a", 250_000, 48);
         String good = MarketStore.GSON.toJson(e.state);
-        // valid: schema 7 with loans round-trips
+        // valid: schema 8 with loans round-trips
         assertEquals(8, StateJson.decode(good).schema);
         // smuggle loans into schema 4
         var four = MarketStore.GSON.toJsonTree(e.state).getAsJsonObject(); four.addProperty("schema", 4);

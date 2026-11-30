@@ -358,8 +358,9 @@ public final class MarketEngine {
                 state.eventSector = sector;
                 state.eventFactor = boom ? 1.28 : .76;
                 state.eventUntil = state.hour + 8;
+                // Аудит: бум/избыток раз в 12 ч остаётся в headline (главный экран + «Цена и спрос»),
+                // но НЕ вещается в чат — иначе каждые 12 реальных минут всем счётам приходит золотая строка.
                 state.headline = (boom ? "Рост спроса: " : "Избыток поставок: ") + sectorName(state.eventSector) + " · до Ч" + state.eventUntil;
-                pushNews("Рынок: " + state.headline);
             }
         }
         var wh = warehouses();
@@ -453,7 +454,6 @@ public final class MarketEngine {
         double optChance = switch (tier) { case 0 -> 0; case 1 -> .22; default -> .35; };
         for (var g : config.goods) {
             if (state.offers.size() >= 512) break; // hard ceiling between validateState checks
-            int have = existing.getOrDefault(g.id(), 0);
             int desired;
             if (random() < emptyChance) desired = 0;
             else {
