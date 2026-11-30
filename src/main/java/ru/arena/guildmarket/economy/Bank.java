@@ -76,11 +76,13 @@ public final class Bank {
     }
     /** Interest rebate, in percentage points, a borrower from {@code owner} would get right now (same rule as {@link #take}). */
     public long previewRebatePp(String owner) {
-        return rebateFor(Reputation.tier(e.account(owner), preferredSector()));
+        var a=e.account(owner);
+        return rebateFor(Reputation.tier(a, preferredSector()) + Deeds.bankBonus(a));
     }
     /** Whether the issuance fee would be waived for {@code owner} right now («Уважаемый» in the funding guild). */
     public boolean previewFeeWaived(String owner) {
-        return Reputation.tier(e.account(owner), preferredSector()) >= Reputation.FEE_WAIVED_TIER;
+        var a=e.account(owner);
+        return Reputation.tier(a, preferredSector()) + Deeds.bankBonus(a) >= Reputation.FEE_WAIVED_TIER;
     }
     /** Interest percent for a term; only multiples of 24 h inside [24, 336] are legal. */
     public static long ratePctFor(long termHours) {
@@ -119,12 +121,14 @@ public final class Bank {
         String sector = preferredSector();
         long best = e.state.guildFunds.get(sector);
         if (best < p) throw MarketEngine.failFor("Гильдия исчерпала выдаваемые средства на сегодня (" + MarketEngine.money(best) + " доступно)");
-        int tier = Reputation.tier(a, sector);
+        int tier = Reputation.tier(a, sector) + Deeds.bankBonus(a);
         long interest = interestFor(p, termHours, tier);
         long fee = feeFor(p, tier);
         if (a.cash < fee) throw MarketEngine.failFor("Недостаточно денег на комиссию " + MarketEngine.money(fee));
         a.cash -= fee;
         e.state.guildFunds.put(sector, best - p + fee);
+        Analytics.loanTaken(a, fee);
+        Analytics.guildBankFee(e.state, sector, fee);
         credit(a, p);
         Loan loan = new Loan();
         loan.id = e.state.nextId++; loan.owner = owner; loan.principal = p; loan.interest = interest; loan.fee = fee;
@@ -145,6 +149,8 @@ public final class Bank {
         a.cash -= total;
         e.state.guildFunds.put(loan.sector, e.state.guildFunds.getOrDefault(loan.sector, 0L) + total);
         loan.status = "repaid";
+        Analytics.loanRepaid(a, loan);
+        Analytics.guildBankInterest(e.state, loan.sector, loan.interest);
         long outstanding = e.state.hour - loan.takenAt;
         boolean earned = outstanding >= REPUTATION_MIN_HOURS;
         e.log(a, "Кредит #" + loan.id + " возвращён досрочно: " + MarketEngine.money(total) + " (основной долг " + MarketEngine.money(loan.principal) + " + проценты " + MarketEngine.money(loan.interest) + ")"
@@ -165,6 +171,8 @@ public final class Bank {
                 a.cash -= total;
                 e.state.guildFunds.put(loan.sector, e.state.guildFunds.getOrDefault(loan.sector, 0L) + total);
                 loan.status = "repaid";
+                Analytics.loanRepaid(a, loan);
+                Analytics.guildBankInterest(e.state, loan.sector, loan.interest);
                 e.log(a, "Кредит #" + loan.id + " возвращён: " + MarketEngine.money(total) + " списано автоматически");
                 if (e.state.hour - loan.takenAt >= REPUTATION_MIN_HOURS) Reputation.adjust(a, loan.sector, +5, e);
                 continue;
@@ -172,7 +180,9 @@ public final class Bank {
             if (loan.status.equals("open")) {
                 long penalty = TradeMath.roundedCharge(loan.principal, OVERDUE_PENALTY_RATE);
                 loan.interest += penalty;
+                loan.penalty = penalty;
                 loan.status = "overdue";
+                Analytics.loanOverdue(a, penalty);
                 loan.due = e.state.hour + GRACE_HOURS;
                 e.log(a, "Срок кредита #" + loan.id + " вышел: не хватает до " + MarketEngine.money(total) + ". Отсрочка до Ч" + loan.due + ", пеня " + MarketEngine.money(penalty) + " уже добавлена. После отсрочки гильдия изымет товар из почты.");
                 Reputation.adjust(a, loan.sector, -2, e);
@@ -182,6 +192,8 @@ public final class Bank {
             long seizedValue = seize(a, loan);
             long remainder = Math.max(0, owedNow(loan) - seizedValue);
             e.state.guildFunds.put(loan.sector, e.state.guildFunds.getOrDefault(loan.sector, 0L) + seizedValue);
+            Analytics.loanDefaulted(a, seizedValue);
+            Analytics.guildWrittenOff(e.state, loan.sector, remainder);
             loan.status = "defaulted";
             e.log(a, "Кредит #" + loan.id + " не возвращён: гильдия изъяла товар из почты на " + MarketEngine.money(seizedValue)
                 + (remainder > 0 ? "; остаток долга " + MarketEngine.money(remainder) + " гильдия списывает как убыток" : "") + ". Новый кредит можно взять снова.");

@@ -114,6 +114,7 @@ public final class MarketScreen extends Screen {
         button(x+8,y+h-23,63,18,"История",false,()->client.setScreen(new HistoryScreen(this)));
         button(x+75,y+h-23,73,18,"Контракты",false,()->client.setScreen(new ContractsScreen(this)));
         var bank=button(x+213,y+h-23,50,18,"Кредит",false,()->client.setScreen(new BankScreen(this)));tip(bank,"Занять у гильдии: срок 24–336 ч, шаг 24 ч, ставка 2% за каждые 24 ч. Кредит нужен не каждый день — вкладка не появляется постоянно.");
+        var deeds=button(x+267,y+h-23,44,18,"Дело",false,()->client.setScreen(new DeedsScreen(this)));tip(deeds,"«Дело жизни»: восемь глав пути к званию «Фактор гильдий». Прогресс виден, ничего не прячется.");
         var update=button(x+152,y+h-23,30,18,"Обн",false,()->poll(requests.busy()));tip(update,"Обновить данные. Это не повторяет сделку.");
         var help=button(x+186,y+h-23,23,18,"?",false,()->client.setScreen(new MarketInfoScreen(this,true)));tip(help,"Как устроена торговля");
         var close=button(x+w-76,y+h-23,68,18,"Закрыть",false,this::close);tip(close,"Мир не на паузе. Закрытие окна не отменяет уже отправленную сделку.");
@@ -159,7 +160,8 @@ public final class MarketScreen extends Screen {
         button(x+w-92,bodyY+bodyH-21,24,18,"‹",false,()->{tablePage=Math.floorMod(tablePage-1,pages(tab==2?lots().size():mail().size(),tableRows()));init();});
         button(x+w-35,bodyY+bodyH-21,24,18,"›",false,()->{tablePage=(tablePage+1)%pages(tab==2?lots().size():mail().size(),tableRows());init();});
     }
-    private int maximum(){if(tab==1)return Math.min(64,Math.min(selectedRow().held(),selectedRow().vendorCapacity()));var best=offers().stream().findFirst().orElse(null);return best==null?0:(int)Math.min(64,Math.min(best.count(),view.cash()/best.unitPrice()));}
+    private String optLock(MarketView.Listing o){if(o==null||!o.status().equals("opt"))return "";var g=row(o.item());int pts=view.reputation().getOrDefault(g.sector(),0);return Reputation.tierOf(pts)>=1?"":"Оптовый лот: нужна репутация «Знакомый» (20 очков) в гильдии «"+MarketEngine.sectorName(g.sector())+"»";}
+    private int maximum(){if(tab==1)return Math.min(64,Math.min(selectedRow().held(),selectedRow().vendorCapacity()));var best=offers().stream().filter(o->optLock(o).isEmpty()).findFirst().orElse(null);return best==null?0:(int)Math.min(64,Math.min(best.count(),view.cash()/best.unitPrice()));}
     private void tip(ButtonWidget b,String value){if(!Objects.equals(tips.get(b),value)){tips.put(b,value);b.setTooltip(Tooltip.of(Text.literal(value)));}}
     private void enabled(ButtonWidget b,String reason,String normal){if(b==null)return;b.active=reason.isEmpty();tip(b,reason.isEmpty()?normal:reason);}
     private String reason(){return view.locked()?"Торговля заблокирована; см. сообщение и latest.log":requests.busy()?"Ожидается подтверждение сделки":count()==0?"Введите количество от 1 до 64":"";}
@@ -167,7 +169,7 @@ public final class MarketScreen extends Screen {
         if(nav.isEmpty())return;String mailLabel=mailCount()>0?"Почта •":"Почта";if(!nav.get(3).getMessage().getString().equals(mailLabel))nav.get(3).setMessage(Text.literal(mailLabel));
         boolean none=tab<2&&catalogue().isEmpty();String reason=reason();if(none&&reason.isEmpty())reason="Нет подходящих товаров";
         var g=selectedRow();int n=count();
-        for(int i=0;i<buyButtons.size();i++){var o=offer(offerIds.get(i));String why=busy()?"Ожидается ответ или торговля заблокирована":o==null?"Предложение закончилось":view.cash()<o.unitPrice()?"Не хватает денег даже на 1 шт.":"";enabled(buyButtons.get(i),why,o==null?"":"Выбрать количество. Продавец: "+o.seller());}
+        for(int i=0;i<buyButtons.size();i++){var o=offer(offerIds.get(i));String lock=o==null?"":optLock(o);String why=busy()?"Ожидается ответ или торговля заблокирована":o==null?"Предложение закончилось":!lock.isEmpty()?lock:view.cash()<o.unitPrice()?"Не хватает денег даже на 1 шт.":"";enabled(buyButtons.get(i),why,o==null?"":(o.status().equals("opt")?"Оптовый лот со скидкой. ":"")+"Выбрать количество. Продавец: "+o.seller());}
         enabled(sellButton,!reason.isEmpty()?reason:g.held()<n?"Не хватает обычных предметов":g.vendorCapacity()<n?"Торговец исчерпал бюджет, часовой лимит или место на складе":"","Быстро, но дешевле рыночной цены. Расчёт — перед подтверждением.");
         enabled(listButton,!reason.isEmpty()?reason:g.held()<1?"Нет обычных предметов":view.orders().size()>=view.maxOrders()?"Достигнут лимит лотов":"","Вы назначите цену, но придётся дождаться покупателя.");
         if(favoriteButton!=null){favoriteButton.active=!busy()&&!none;String symbol=g.favorite()?"★":"☆";if(!favoriteButton.getMessage().getString().equals(symbol))favoriteButton.setMessage(Text.literal(symbol));tip(favoriteButton,g.favorite()?"Убрать из избранного. Фильтр — в ≡.":"Добавить в избранное. Фильтр — в ≡.");}
@@ -189,8 +191,10 @@ public final class MarketScreen extends Screen {
             if(current.isEmpty()){text(c,tab==1?"Нет предметов":"Ничего не найдено",x+10,bodyY+34,MUTED,left-8);wrapped(c,tab==1?"Для продажи нужны обычные товары из каталога в основном инвентаре.":"Измените поиск или фильтр.",rx,bodyY+12,rw,MUTED);}
             else renderTrade(c);
         }else {c.fill(x+5,bodyY,x+w-5,bodyY+bodyH,PANEL);renderTable(c);}
-        String status=view.locked()?"Торговля заблокирована. "+notice:requests.busy()?"Выполняется сделка…":ticks<noticeUntil?notice:tab==3?"Покупки и возвраты. Остаток не пропадёт.":tab==2?"Наведите на лот: условия продажи и срок.":"Мир не на паузе. Все операции — в истории.";
-        text(c,status,x+8,y+h-37,view.locked()?RED:MUTED,w-16);super.render(c,mx,my,delta);
+        String ticker=!view.eventNews().isEmpty()?view.eventNews():view.headline();
+        boolean idle=!view.locked()&&!requests.busy()&&ticks>=noticeUntil;
+        String status=!idle?(view.locked()?"Торговля заблокирована. "+notice:requests.busy()?"Выполняется сделка…":notice):!ticker.isEmpty()?ticker:tab==3?"Покупки и возвраты. Остаток не пропадёт.":tab==2?"Наведите на лот: условия продажи и срок.":"Мир не на паузе. Все операции — в истории.";
+        text(c,status,x+8,y+h-37,view.locked()?RED:idle&&!view.eventNews().isEmpty()?GOLD:MUTED,w-16);super.render(c,mx,my,delta);
         if(tab<2&&!catalogue().isEmpty()&&mx>=rx&&mx<rx+rw&&my>=bodyY+25&&my<bodyY+48)tooltip(c,PriceTrend.tooltip(selectedRow().price(),selectedRow().history())+stockLine(selectedRow()),mx,my);
         if(tab==0&&mx>=x+7&&mx<x+left+5){for(int i=page*layout.rows();i<Math.min(filtered.size(),(page+1)*layout.rows());i++){int by=bodyY+27+(i-page*layout.rows())*26;if(my>=by&&my<by+25){var g=row(filtered.get(i).id());tooltip(c,g.name()+"\n"+PriceTrend.tooltip(g.price(),g.history())+stockLine(g),mx,my);}}}
         if(tab==2&&mx>=x+9&&mx<x+w-92){for(int i=0;i<tableIds.size();i++){int by=bodyY+27+i*34;if(my>=by&&my<by+31){String id=tableIds.get(i);var o=lots().stream().filter(v->Long.toString(v.id()).equals(id)).findFirst().orElse(null);if(o!=null)tooltip(c,row(o.item()).name()+" · "+o.count()+" шт. × "+money(o.unitPrice())+"\nДо возврата: ~"+HistoryUi.duration(Math.max(0,o.expires()-view.hour()),view.ticksPerHour())+"\n"+o.status(),mx,my);}}}
@@ -199,7 +203,7 @@ public final class MarketScreen extends Screen {
     private void renderTrade(DrawContext c){
         var g=selectedRow();text(c,g.name(),rx,bodyY+7,WHITE,rw-75);if(tab==1)text(c,"Количество",rx,bodyY+32,MUTED,65);else text(c,PriceTrend.label(g.price(),g.history())+" за час",rx,bodyY+32,trendColor(g),rw);
         if(tab==0){if(offerIds.isEmpty())wrapped(c,view.npcListings()?"Пока нет предложений. Загляните позже.":"NPC-продавцы отключены в настройках.",rx,bodyY+61,rw,MUTED);
-            for(int i=0;i<offerIds.size();i++){var o=offer(offerIds.get(i));if(o==null)continue;int sy=bodyY+52+i*offerStep();c.fill(rx,sy,rx+rw-2,sy+offerStep()-2,0xff1e2d2f);text(c,money(o.unitPrice())+" / шт. · есть "+o.count(),rx+4,sy+3,WHITE,rw-10);text(c,"Выбрать кол-во →",rx+4,sy+21,MUTED,rw-71);}
+            for(int i=0;i<offerIds.size();i++){var o=offer(offerIds.get(i));if(o==null)continue;boolean opt=o.status().equals("opt");String lock=optLock(o);int sy=bodyY+52+i*offerStep();c.fill(rx,sy,rx+rw-2,sy+offerStep()-2,opt?0xff2b3320:0xff1e2d2f);text(c,money(o.unitPrice())+" / шт. · есть "+o.count()+(opt?"  ОПТ":""),rx+4,sy+3,opt?GOLD:WHITE,rw-10);text(c,!lock.isEmpty()?"Нужна репутация «Знакомый»":"Выбрать кол-во →",rx+4,sy+21,!lock.isEmpty()?RED:MUTED,rw-71);}
             if(bodyH>190)text(c,"Покупки попадут в «Почту».",rx,bodyY+bodyH-19,MUTED,rw);
         }else {text(c,"С собой: "+g.held()+" · лимит: "+g.vendorCapacity(),rx,bodyY+54,MUTED,rw);int start=bodyH<155?bodyY+bodyH-48:bodyY+86;if(bodyH>=155)text(c,count()>0?"Сейчас получите: "+money(g.vendorPrice()*count()):"Введите количество",rx,bodyY+70,GREEN,rw);if(bodyH>190){text(c,"Сразу — дешевле. Лотом — по своей цене,",rx,start+56,MUTED,rw);text(c,"но без гарантии продажи.",rx,start+69,MUTED,rw);}}
     }

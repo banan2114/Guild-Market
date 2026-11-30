@@ -61,6 +61,16 @@ public final class GuildMarket implements ModInitializer {
                             if(ServerPlayNetworking.canSend(player,Reply.ID)) send(player,"Продажа: +"+MarketEngine.money(summary.net())+". Подробности в истории.",false,MarketPackets.UNSOLICITED);
                         }
                     }
+                    // Market news goes only to players who ever touched the market; others are not spammed.
+                    if(error==null) for(var line:engine.drainNews()) for(var online:server.getPlayerManager().getPlayerList())
+                        if(engine.state.accounts.containsKey(owner(online)))
+                            online.sendMessage(Text.literal(line).formatted(net.minecraft.util.Formatting.GOLD),false);
+                    if(error==null) for(var note:engine.drainPersonal()) {
+                        ServerPlayerEntity target;
+                        try { target=server.getPlayerManager().getPlayer(UUID.fromString(note.owner())); }
+                        catch(IllegalArgumentException invalidOwner) { continue; }
+                        if(target!=null) target.sendMessage(Text.literal(note.text()).formatted(net.minecraft.util.Formatting.GOLD),false);
+                    }
                     if(error==null && engine.config.returnNotifications) for(var summary:ReturnNotifications.summarize(returns)) {
                         ServerPlayerEntity player;
                         try { player=server.getPlayerManager().getPlayer(UUID.fromString(summary.owner())); }
@@ -107,7 +117,7 @@ public final class GuildMarket implements ModInitializer {
     }
     private boolean ready(ServerPlayerEntity p, UUID token) {
         if (!ServerPlayNetworking.canSend(p, Reply.ID)) {
-            p.sendMessage(Text.literal("Нужны одинаковые Guild Market 0.7.0 и Fabric API на клиенте/сервере."), false); return false;
+            p.sendMessage(Text.literal("Нужны одинаковые Guild Market 0.8.0 и Fabric API на клиенте/сервере."), false); return false;
         }
         if (engine == null) { p.sendMessage(Text.literal(error == null ? "Рынок ещё не готов" : error), false); return false; }
         if (error != null) { send(p, error, false, token); p.sendMessage(Text.literal(error), false); return false; }
@@ -203,6 +213,10 @@ public final class GuildMarket implements ModInitializer {
                             staged.bank().repay(who);
                             yield "Кредит возвращён досрочно. Проценты выплачены.";
                         }
+                        case "reset_analytics" -> {
+                            staged.resetAnalytics(who);
+                            yield "Статистика обнулена (личная и гильдийная). Кошелёк и предметы не изменены.";
+                        }
                         case "claim" -> claim(staged, who, inventory, null, Integer.MAX_VALUE);
                         case "claim_item" -> claim(staged, who, inventory, r.item(), r.count());
                         default -> throw new IllegalArgumentException("Неизвестное действие");
@@ -237,7 +251,11 @@ public final class GuildMarket implements ModInitializer {
                 engine.state.guildFunds.get(g.sector()), held.getOrDefault(g.id(), 0), a.mailbox.getOrDefault(g.id(), 0), escrow, List.copyOf(q.history), a.favorites.contains(g.id()),
                 (int) Math.round(warehouses.stock(g.id())), warehouses.target(g.id()), warehouses.capacity(g.id()), warehouses.reserved(g.id()), stockStatus.label(), stockStatus.note()));
         }
-        var offers = engine.config.npcListings ? engine.state.offers.stream().map(o -> new MarketView.Listing(o.id, o.item, o.seller + " [NPC]", o.count, o.unitPrice, o.expires)).toList() : List.<MarketView.Listing>of();
+        var offers = engine.config.npcListings ? engine.state.offers.stream().map(o -> {
+            boolean opt = MarketEngine.isOptOffer(o);
+            String seller = (opt ? o.seller.substring(0, o.seller.length() - MarketEngine.OPT_SUFFIX.length()) : o.seller) + " [NPC]";
+            return new MarketView.Listing(o.id, o.item, seller, o.count, o.unitPrice, o.expires, opt ? "opt" : "");
+        }).toList() : List.<MarketView.Listing>of();
         var orders = engine.state.orders.stream().filter(o -> o.owner.equals(who)).map(o -> new MarketView.Listing(o.id, o.item, "Ваш лот", o.count, o.unitPrice, o.expires, OrderDiagnostics.text(engine,o))).toList();
         MarketView view = new MarketView(engine.state.revision, engine.state.hour, a.cash, engine.state.headline, message,
             error != null, engine.config.npcListings, engine.config.npcBuyers, engine.config.listingFee, engine.config.salesTax,
@@ -247,7 +265,8 @@ public final class GuildMarket implements ModInitializer {
             engine.config.contractsEnabled,(engine.state.hour/24+1)*24,engine.config.contractLifetimeHours,engine.config.warehousesEnabled,engine.config.longEventsEnabled,engine.longEvents().news(),
             engine.config.bankEnabled,engine.config.bankMinLoan,engine.config.bankMaxLoan,
             engine.state.loans.stream().filter(l->l.owner.equals(who)&&(l.status.equals("open")||l.status.equals("overdue"))).map(l->new MarketView.LoanRow(l.id,l.principal,l.interest,l.fee,l.takenAt,l.due,l.sector,l.status)).toList(),
-            reputationMap(a),(int)engine.bank().previewRebatePp(who),engine.bank().previewFeeWaived(who));
+            reputationMap(a),(int)engine.bank().previewRebatePp(who),engine.bank().previewFeeWaived(who),
+            Analytics.project(engine.state,who),a.deedsMask);
         ServerPlayNetworking.send(p, new Reply(NETWORK_JSON.toJson(view), open, token));
     }
 }

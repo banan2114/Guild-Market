@@ -13,12 +13,20 @@ public final class MarketEngine {
     public List<SaleNotifications.Sale> drainSales() { var result=List.copyOf(sales);sales.clear();return result; }
     private final List<ReturnNotifications.Return> returns = new ArrayList<>();
     public List<ReturnNotifications.Return> drainReturns(){var result=List.copyOf(returns);returns.clear();return result;}
+    /** Market news pushed by engines subsystems (long events, tier-ups, boom/glut); drained by the adapter to chat. */
+    private final List<String> news = new ArrayList<>();
+    public List<String> drainNews() { var result=List.copyOf(news); news.clear(); return result; }
+    public void pushNews(String text) { if (text != null && !text.isBlank()) news.add(text); }
+    /** Per-owner notices (chapter completions); routed to that player only, never broadcast. */
+    public record PersonalNote(String owner, String text) {}
+    private final List<PersonalNote> personal = new ArrayList<>();
+    public List<PersonalNote> drainPersonal() { var result=List.copyOf(personal); personal.clear(); return result; }
+    public void pushPersonal(String owner, String text) { if (owner != null && !owner.isEmpty() && text != null && !text.isBlank()) personal.add(new PersonalNote(owner, text)); }
     public static final long MAX_CASH = 1_000_000_000_000L;
     public final MarketConfig config;
     public final MarketState state;
     private final Map<String, MarketConfig.Good> catalog = new LinkedHashMap<>();
     private static final String[] SECTORS = {"farm", "mine", "build", "wild"};
-    private static final String[] SELLERS = {"Северный караван", "Дом медной кирки", "Зелёная долина", "Вольные старатели", "Дальний тракт"};
 
     public MarketEngine(MarketConfig config, MarketState state) {
         if (config == null || state == null) throw new IllegalArgumentException("Отсутствует конфиг/состояние");
@@ -28,7 +36,7 @@ public final class MarketEngine {
         this.config = config;
         this.state = state;
         if(state.schema==1)state.schema=2;
-        if (state.schema < 2 || state.schema > 6) throw new IllegalArgumentException("Неизвестная версия сохранения");
+        if (state.schema < 2 || state.schema > 8) throw new IllegalArgumentException("Неизвестная версия сохранения");
         if (state.loans == null) state.loans = new ArrayList<>();
         for (var a : state.accounts.values()) if (a.reputation == null) a.reputation = new LinkedHashMap<>();
         for (var g : config.goods) {
@@ -51,6 +59,9 @@ public final class MarketEngine {
         else longEvents().fillMissing();
         if (state.schema == 4) state.schema = 5;
         if (state.schema == 5) state.schema = 6;
+        if (state.schema == 6) { Analytics.fillMissing(state); state.schema = 7; }
+        else Analytics.fillMissing(state);
+        if (state.schema == 7) state.schema = 8; // deedsMask additive: defaults to 0, nothing else to carry over
         validateState();
     }
 
@@ -59,6 +70,7 @@ public final class MarketEngine {
     static String[] sectorIds() { return SECTORS.clone(); }
     static IllegalArgumentException failFor(String msg) { return new IllegalArgumentException(msg); }
     public Contracts contracts(){return new Contracts(this);}
+    public Deeds deeds(){return new Deeds(this);}
     public Warehouses warehouses(){return new Warehouses(this);}
     public LongEvents longEvents(){return new LongEvents(this);}
     /** Stage 4: price elasticity and substitution links (no RNG; inert when disabled). */
@@ -87,7 +99,7 @@ public final class MarketEngine {
             if (o.expires < 1 || o.seller == null || o.seller.length() > 96 || o.id < 1 || o.id >= state.nextId || !ids.add(o.id) || o.count < 1 || o.count > 64 || o.unitPrice < 1 || o.unitPrice > 200_000_000)
                 throw new IllegalArgumentException("Повреждённая NPC-заявка");
         }
-        if (state.orders.size() > 4096 || state.offers.size() > 256 || state.accounts.size() > 16384)
+        if (state.orders.size() > 4096 || state.offers.size() > 512 || state.accounts.size() > 16384)
             throw new IllegalArgumentException("Превышен безопасный размер экономики");
         for (var entry : state.accounts.entrySet()) {
             if (entry.getKey() == null || entry.getKey().isBlank() || entry.getKey().length() > 64)
@@ -104,6 +116,26 @@ public final class MarketEngine {
                 if (e.getValue() < 1 || e.getValue() > 1_000_000) throw new IllegalArgumentException("Повреждённая почта");
             }
         }
+        for (var entry : state.accounts.entrySet()) {
+            var acct = entry.getValue();
+            if (acct == null || acct.deedsMask < 0 || acct.deedsMask > 255) throw new IllegalArgumentException("Повреждённая маска «Дела жизни» у «" + entry.getKey() + "»");
+            var st = entry.getValue().stats;
+            if (st == null) throw new IllegalArgumentException("Повреждённая статистика");
+            checkStats(st, "статистика " + entry.getKey());
+        }
+        if (state.guildStats == null || state.guildStats.sectors == null) throw new IllegalArgumentException("Повреждённая гильдийная статистика");
+        if (state.guildStats.paidLots < 0 || state.guildStats.paidLots > Analytics.MAX_MONEY_COUNTER) throw new IllegalArgumentException("Повреждённая гильдийная статистика");
+        if (state.guildStats.sectors.size() != 4) throw new IllegalArgumentException("Повреждённая гильдийная статистика");
+        for (var se : state.guildStats.sectors.entrySet()) {
+            if (!Analytics.SECTORS.contains(se.getKey())) throw new IllegalArgumentException("Повреждённая гильдийная статистика");
+            var f = se.getValue();
+            if (f == null || f.paidVendor < 0 || f.paidContracts < 0 || f.bankFeesReceived < 0 || f.bankInterestReceived < 0 || f.writtenOff < 0)
+                throw new IllegalArgumentException("Повреждённая гильдийная статистика");
+            if (f.paidVendor > Analytics.MAX_MONEY_COUNTER || f.paidContracts > Analytics.MAX_MONEY_COUNTER
+                || f.bankFeesReceived > Analytics.MAX_MONEY_COUNTER || f.bankInterestReceived > Analytics.MAX_MONEY_COUNTER
+                || f.writtenOff > Analytics.MAX_MONEY_COUNTER) throw new IllegalArgumentException("Повреждённая гильдийная статистика");
+        }
+        for (var l : state.loans) if (l.penalty < 0 || l.penalty > Analytics.MAX_MONEY_COUNTER) throw new IllegalArgumentException("Повреждённая пеня по кредиту");
         contracts().validate(ids);
         warehouses().validate();
         longEvents().validate();
@@ -115,6 +147,53 @@ public final class MarketEngine {
         }
     }
 
+    /** Suffix marking wholesale («опт») offers; they are player-exclusive and NPC demand never snipes them. */
+    public static final String OPT_SUFFIX = " · опт";
+    public static boolean isOptOffer(MarketState.Offer o) { return o.seller != null && o.seller.endsWith(OPT_SUFFIX); }
+    /** Market depth by world age: 0 early (<168 h), 1 mature (168–671 h), 2 veteran (672+ h). */
+    public int worldTier() { return state.hour >= 672 ? 2 : state.hour >= 168 ? 1 : 0; }
+    /** Wholesale lots are visible to and buyable by players whose reputation in that good's sector is at least «Знакомый». */
+    public boolean optUnlocked(String owner, String item) {
+        return Reputation.tier(account(owner), good(item).sector()) >= 1;
+    }
+    private String pickSeller(String sector) {
+        String[] pool = switch (sector) {
+            case "farm" -> new String[]{"Зелёная долина", "Северный караван", "Дальний тракт", "Вольные старатели", "Дом медной кирки"};
+            case "mine" -> new String[]{"Дом медной кирки", "Вольные старатели", "Северный караван", "Дальний тракт", "Зелёная долина"};
+            case "build" -> new String[]{"Дальний тракт", "Северный караван", "Зелёная долина", "Дом медной кирки", "Вольные старатели"};
+            default -> new String[]{"Северный караван", "Вольные старатели", "Дальний тракт", "Зелёная долина", "Дом медной кирки"};
+        };
+        double[] w = {.34, .27, .19, .12, .08};
+        double roll = random(), acc = 0;
+        for (int i = 0; i < pool.length; i++) { acc += w[i]; if (roll < acc) return pool[i]; }
+        return pool[pool.length - 1];
+    }
+    private static double sellerPriceBias(String seller) {
+        return switch (seller) { case "Зелёная долина" -> .955; case "Северный караван" -> .965; case "Вольные старатели" -> 1.10; default -> 1.0; };
+    }
+    private static double sellerCountBias(String seller) {
+        return switch (seller) { case "Зелёная долина" -> 1.2; case "Северный караван" -> 1.3; case "Вольные старатели" -> .75; default -> 1.0; };
+    }
+    private void checkStats(MarketState.AccountStats st, String what) {
+        long[] money = {st.spentOffers, st.earnedVendor, st.earnedLots, st.taxesPaid, st.listingFeesPaid,
+            st.earnedContracts, st.bankInterestPaid, st.bankFeesPaid, st.bankPenaltiesPaid, st.seizedLosses};
+        for (long v : money) if (v < 0 || v > Analytics.MAX_MONEY_COUNTER) throw new IllegalArgumentException("Повреждённая " + what);
+        long[] units = {st.spentOffersUnits, st.earnedVendorUnits, st.earnedLotsUnits};
+        for (long v : units) if (v < 0 || v > Analytics.MAX_UNIT_COUNTER) throw new IllegalArgumentException("Повреждённая " + what);
+        long[] counts = {st.spentOffersCount, st.earnedVendorCount, st.earnedLotsCount, st.lotsListed,
+            st.contractsCompleted, st.loansTaken, st.loansRepaid, st.loansDefaulted};
+        for (long v : counts) if (v < 0 || v > 4_000_000_000L) throw new IllegalArgumentException("Повреждённая " + what);
+        if (st.goods == null || st.goods.size() > Analytics.MAX_GOOD_ENTRIES) throw new IllegalArgumentException("Повреждённая " + what);
+        for (var g : st.goods.entrySet()) {
+            var v = g.getValue();
+            if (v == null || g.getKey() == null || g.getKey().length() > 128) throw new IllegalArgumentException("Повреждённая " + what);
+            good(g.getKey()); // счётчик вне каталога не должен пройти загрузку
+            if (v.unitsBought < 0 || v.unitsSold < 0 || v.unitsBought > Analytics.MAX_UNIT_COUNTER || v.unitsSold > Analytics.MAX_UNIT_COUNTER)
+                throw new IllegalArgumentException("Повреждённая " + what);
+            if (v.spent < 0 || v.earned < 0 || v.spent > Analytics.MAX_MONEY_COUNTER || v.earned > Analytics.MAX_MONEY_COUNTER)
+                throw new IllegalArgumentException("Повреждённая " + what);
+        }
+    }
     public MarketConfig.Good good(String id) {
         var g = catalog.get(id);
         if (g == null) throw fail("Этот товар не входит в каталог");
@@ -167,6 +246,8 @@ public final class MarketEngine {
         var g = good(item); var q = quote(item); var a = account(owner);
         credit(a, gross);
         state.guildFunds.put(g.sector(), state.guildFunds.get(g.sector()) - gross);
+        Analytics.earnVendor(a, item, count, gross);
+        Analytics.guildVendor(state, g.sector(), gross);
         q.soldThisHour += count;
         q.pressure = Math.max(-1, q.pressure - count / (double) (g.liquidity() * 8));
         warehouses().intake(item, count);
@@ -187,6 +268,7 @@ public final class MarketEngine {
     public Order list(String owner, String item, int count, long price) {
         long fee = checkListing(owner, item, count, price);
         var a = account(owner); a.cash -= fee;
+        Analytics.listLot(a, fee);
         Order o = new Order(); o.id = state.nextId++; o.owner = owner; o.item = item;
         o.count = count; o.unitPrice = price; o.expires = state.hour + config.orderLifetimeHours;
         state.orders.add(o);
@@ -202,6 +284,12 @@ public final class MarketEngine {
         acknowledgeMail(owner,item,count);
         a.journal.set(0,a.journal.getFirst()+"; из почты");
         return order;
+    }
+    /** Wipes the personal and guild lifetime ledgers; the only destructive op, always confirmed client-side. */
+    public void resetAnalytics(String owner) {
+        account(owner);
+        Analytics.resetAll(state, owner);
+        log(account(owner), "Статистика очищена (личная и гильдийная). Кошелёк и предметы не изменены.");
     }
     /** Hard cap on per-account favorites (mirrors StateJson/validateState). */
     public static final int FAVORITES_LIMIT = 128;
@@ -223,10 +311,14 @@ public final class MarketEngine {
         quantity(count);
         if (!config.npcListings) throw fail("NPC-предложения отключены");
         Offer o = state.offers.stream().filter(x -> x.id == id).findFirst().orElseThrow(() -> fail("Предложение уже ушло. Обновите рынок."));
+        Account a = account(owner);
+        if (isOptOffer(o) && Reputation.tier(a, good(o.item).sector()) < 1)
+            throw fail("Оптовый лот — для «Знакомых» и выше в этой гильдии. Заработайте репутацию контрактами и кредитами.");
         if (o.expires <= state.hour || count > o.count) throw fail("В предложении недостаточно товара");
-        Account a = account(owner); long cost = o.unitPrice * count;
+        long cost = o.unitPrice * count;
         if (a.cash < cost) throw fail("Недостаточно денег: нужно " + money(cost));
         mail(a, o.item, count); a.cash -= cost; o.count -= count;
+        Analytics.spendOffer(a, o.item, count, cost);
         if (o.count == 0) state.offers.remove(o);
         warehouses().outtake(o.item, count);
         var q = quote(o.item);
@@ -266,6 +358,8 @@ public final class MarketEngine {
                 state.eventSector = sector;
                 state.eventFactor = boom ? 1.28 : .76;
                 state.eventUntil = state.hour + 8;
+                // Аудит: бум/избыток раз в 12 ч остаётся в headline (главный экран + «Цена и спрос»),
+                // но НЕ вещается в чат — иначе каждые 12 реальных минут всем счётам приходит золотая строка.
                 state.headline = (boom ? "Рост спроса: " : "Избыток поставок: ") + sectorName(state.eventSector) + " · до Ч" + state.eventUntil;
             }
         }
@@ -288,6 +382,7 @@ public final class MarketEngine {
         replenishOffers();
         contracts().advance();
         bank().advance();
+        for (var entry : state.accounts.entrySet()) deeds().refresh(entry.getKey(), entry.getValue());
     }
     private void expireOrders() {
         var it = state.orders.iterator();
@@ -309,7 +404,7 @@ public final class MarketEngine {
         Map<String,List<Order>> ordersByItem = new HashMap<>();
         for (Order o : state.orders) if (o.expires > state.hour) ordersByItem.computeIfAbsent(o.item, k -> new ArrayList<>()).add(o);
         Map<String,List<Offer>> offersByItem = new HashMap<>();
-        if (config.npcListings) for (Offer o : state.offers) if (o.expires > state.hour) offersByItem.computeIfAbsent(o.item, k -> new ArrayList<>()).add(o);
+        if (config.npcListings) for (Offer o : state.offers) if (o.expires > state.hour && !isOptOffer(o)) offersByItem.computeIfAbsent(o.item, k -> new ArrayList<>()).add(o);
         for (var g : config.goods) {
             int demand = Math.max(1, (int) (g.liquidity() * (.35 + random() * .8) * wh.demandFactor(g.id()) * elasticity().demandMultiplier(g.id())));
             long willingness = Math.round(quote(g.id()).price * (NPC_WILLINGNESS_MIN + random() * (NPC_WILLINGNESS_MAX - NPC_WILLINGNESS_MIN)));
@@ -332,6 +427,8 @@ public final class MarketEngine {
                     long net = gross - tax(gross);
                     if (a.cash > MAX_CASH - net) continue;
                     credit(a, net); c.order.count -= n;
+                    Analytics.earnLot(a, g.id(), n, net, tax(gross));
+                    Analytics.guildLot(state, gross);
                     warehouses().intake(g.id(), n);
                     sales.add(new SaleNotifications.Sale(c.order.owner,g.id(),g.name(),n,net));
                     log(a, "NPC купил " + n + " " + g.name() + " из #" + c.id + ": +" + money(net) + " после налога " + money(tax(gross)) + " (сумма " + money(gross) + ")");
@@ -342,19 +439,46 @@ public final class MarketEngine {
         state.orders.removeIf(o -> o.count == 0);
         state.offers.removeIf(o -> o.count == 0);
     }
+    /** Living shelves: per-good depth that varies with world age (see worldTier) instead of a flat "2 per item".
+     * Empty shelves occur and clear on their own schedule; wholesale («опт») lots appear in mature/veteran worlds
+     * and are for «Знакомый+» reputation holders. Seller names carry a permanent specialisation bias. */
     private void replenishOffers() {
         if (!config.npcListings) { state.offers.clear(); return; }
         Map<String,Integer> existing = new HashMap<>();
         for (Offer o : state.offers) existing.merge(o.item, 1, Integer::sum);
+        int tier = worldTier();
+        double emptyChance = switch (tier) { case 0 -> .12; case 1 -> .08; default -> .04; };
+        double retailLow = switch (tier) { case 0 -> 1.05; case 1 -> 1.02; default -> 1.0; };
+        double retailHigh = switch (tier) { case 0 -> 1.24; case 1 -> 1.22; default -> 1.18; };
+        double countScale = switch (tier) { case 0 -> .7; case 1 -> 1.0; default -> 1.25; };
+        double optChance = switch (tier) { case 0 -> 0; case 1 -> .22; default -> .35; };
         for (var g : config.goods) {
-            if (existing.getOrDefault(g.id(), 0) >= 2) continue;
-            Offer o = new Offer(); o.id = state.nextId++; o.item = g.id();
-            o.seller = SELLERS[(int) (random() * SELLERS.length)];
-            o.unitPrice = Math.max(1, Math.round(quote(g.id()).price * (1.02 + random() * .22)));
-            o.count = Math.max(1, Math.min(64, (int) (g.liquidity() * (.35 + random() * 1.3))));
-            o.expires = state.hour + 4 + (int) (random() * 5);
-            state.offers.add(o);
-            existing.merge(g.id(), 1, Integer::sum);
+            if (state.offers.size() >= 512) break; // hard ceiling between validateState checks
+            int desired;
+            if (random() < emptyChance) desired = 0;
+            else {
+                desired = 1;
+                if (random() < (tier == 0 ? .35 : .7)) desired++;
+                if (tier >= 2 && random() < .45) desired++;
+            }
+            while (existing.getOrDefault(g.id(), 0) < desired && state.offers.size() < 512) {
+                boolean opt = optChance > 0 && random() < optChance;
+                Offer o = new Offer(); o.id = state.nextId++; o.item = g.id();
+                String baseSeller = pickSeller(g.sector());
+                if (opt) {
+                    o.seller = baseSeller + OPT_SUFFIX;
+                    o.unitPrice = Math.max(1, Math.round(quote(g.id()).price * (0.90 + random() * .08)));
+                    o.count = Math.max(32, Math.min(64, (int) (g.liquidity() * (1.3 + random() * .9))));
+                    o.expires = state.hour + 6 + (int) (random() * 7);
+                } else {
+                    o.seller = baseSeller;
+                    o.unitPrice = Math.max(1, Math.round(quote(g.id()).price * (retailLow + random() * (retailHigh - retailLow)) * sellerPriceBias(baseSeller)));
+                    o.count = Math.max(1, Math.min(64, (int) (g.liquidity() * (.35 + random() * 1.3) * countScale * sellerCountBias(baseSeller))));
+                    o.expires = state.hour + 4 + (int) (random() * 5);
+                }
+                state.offers.add(o);
+                existing.merge(g.id(), 1, Integer::sum);
+            }
         }
     }
     double random() {

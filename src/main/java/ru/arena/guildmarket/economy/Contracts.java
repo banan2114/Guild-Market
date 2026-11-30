@@ -79,6 +79,9 @@ public final class Contracts {
     public long deliver(String owner,long id,String item,int count,long expectedPrice){
         long pay=checkDelivery(owner,id,item,count,expectedPrice);Contract c=find(id);
         e.account(owner).cash+=pay;c.delivered+=count;
+        Analytics.earnContract(e.account(owner),pay);
+        Analytics.guildContract(e.state,c.sector,pay);
+        if(c.delivered==c.count)Analytics.contractCompleted(e.account(owner));
         e.warehouses().deliverReserved(item,count);
         Reputation.adjust(e.account(owner),c.sector,Math.max(1,count/16),e);
         e.log(e.account(owner),"Контракт #"+c.id+": сдано "+count+" "+e.good(item).name()+", +"+MarketEngine.money(pay)+"; всего "+c.delivered+"/"+c.count+(c.delivered==c.count?". Выполнен.":"."));
