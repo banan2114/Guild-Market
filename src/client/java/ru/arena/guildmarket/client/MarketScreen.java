@@ -181,7 +181,7 @@ public final class MarketScreen extends Screen {
     @Override public boolean shouldPause(){return false;}
     @Override public boolean mouseScrolled(double mx,double my,double horizontal,double vertical){if(vertical==0)return false;if(tab<2&&mx>=x&&mx<=x+left+8&&my>=bodyY+24&&my<=bodyY+bodyH){page=Math.floorMod(page+(vertical<0?1:-1),pages(catalogue().size(),layout.rows()));init();return true;}if(tab>=2&&my>=bodyY&&my<=bodyY+bodyH){tablePage=Math.floorMod(tablePage+(vertical<0?1:-1),pages(tab==2?lots().size():mail().size(),tableRows()));init();return true;}return super.mouseScrolled(mx,my,horizontal,vertical);}
     @Override public void render(DrawContext c,int mx,int my,float delta){
-        c.fill(0,0,width,height,0xaa080e10);c.fill(x,y,x+w,y+h,BG);c.fill(x,y,x+w,y+2,GREEN);
+        c.fill(0,0,width,height,0xaa080e10);c.fill(x,y,x+w,y+h,BG);c.fill(x,y,x+w,y+1,LINE);c.fill(x,y+h-1,x+w,y+h,LINE);c.fill(x,y,x+1,y+h,LINE);c.fill(x+w-1,y,x+w,y+h,LINE);c.fill(x,y,x+w,y+2,GREEN);
         text(c,"Биржа",x+9,y+11,GREEN);String cash=money(view.cash());text(c,cash,x+w-10-textRenderer.getWidth(cash),y+11,GOLD);
         if(tab<2){
             c.fill(x+5,bodyY,x+left+7,bodyY+bodyH,PANEL);c.fill(rx-5,bodyY,x+w-5,bodyY+bodyH,PANEL);
