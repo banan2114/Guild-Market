@@ -25,8 +25,9 @@ final class BankScreen extends MarketChildScreen {
         return out;
     }
     private long principal() { var a = amounts(); return a.get(Math.clamp(amountIndex, 0, a.size() - 1)); }
-    private long interest() { return TradeMath.roundedCharge(principal(), RATE_PCT[termIndex] / 100.0); }
-    private long fee() { return TradeMath.roundedCharge(principal(), .01); }
+    // Server applies the same rule at issuance (Bank.interestFor/feeFor): −1 п.п. per rank (cap 2), fee waived at «Уважаемый».
+    private long interest() { return TradeMath.roundedCharge(principal(), Math.max(0, RATE_PCT[termIndex] - parent.data().bankRebatePp()) / 100.0); }
+    private long fee() { return parent.data().bankFeeWaived() ? 0 : TradeMath.roundedCharge(principal(), .01); }
 
     @Override protected void init() {
         bounds(420, 300); clearChildren(); amountButtons.clear(); termButtons.clear();
@@ -59,7 +60,7 @@ final class BankScreen extends MarketChildScreen {
         long p = principal(), interest = interest(), fee = fee();
         client.setScreen(new ConfirmTradeScreen(parent, new MarketScreen.Trade("loan_take", "", 0, p, TERMS[termIndex], parent.data().revision(), "Взять кредит?",
             List.of("Сумма: " + MarketScreen.money(p) + " · срок " + TERMS[termIndex] + " ч",
-                "Проценты (фиксировано): " + MarketScreen.money(interest) + " · комиссия " + MarketScreen.money(fee),
+                "Проценты (фиксировано): " + MarketScreen.money(interest) + (parent.data().bankRebatePp() > 0 ? " (скидка репутации −" + parent.data().bankRebatePp() + " п.п.)" : "") + " · комиссия " + (fee() == 0 ? "снята за репутацию" : MarketScreen.money(fee())),
                 "Вернуть до Ч" + (parent.data().hour() + TERMS[termIndex]) + " ровно " + MarketScreen.money(p + interest),
                 "Комиссия спишется сразу. Невозврат: гильдия изымет товар из почты.")), this));
     }
@@ -101,7 +102,8 @@ final class BankScreen extends MarketChildScreen {
             text(c, "Итого: " + MarketScreen.money(principal()) + " + " + MarketScreen.money(interest()) + " процентов · комиссия " + MarketScreen.money(fee()), x + 12, y + 116, WHITE, w - 24);
             text(c, "Вернуть: " + MarketScreen.money(principal() + interest()) + " до Ч" + (parent.data().hour() + TERMS[termIndex]), x + 12, y + 132, GOLD, w - 24);
             text(c, "Один активный кредит. При невозврате гильдия изымает товар из почты; остаток долга списывается.", x + 12, y + 150, MUTED, w - 24);
-            String reason = reason(); if (!reason.isEmpty()) text(c, reason, x + 12, y + 170, RED, w - 24);
+            text(c, "Репутация гильдий: −1% к процентам за ранг (до −2 п.п.), комиссия снята на «Уважаемый»+.", x + 12, y + 166, MUTED, w - 24);
+            String reason = reason(); if (!reason.isEmpty()) text(c, reason, x + 12, y + 180, RED, w - 24);
         }
         text(c, status.isEmpty() ? "Гильдия пополняет бюджет каждые 24 часа" : status, x + 10, y + h - 43, MUTED, w - 20);
         super.render(c, mx, my, delta);

@@ -25,8 +25,9 @@ public final class MarketEngine {
         this.config = config;
         this.state = state;
         if(state.schema==1)state.schema=2;
-        if (state.schema < 2 || state.schema > 5) throw new IllegalArgumentException("Неизвестная версия сохранения");
+        if (state.schema < 2 || state.schema > 6) throw new IllegalArgumentException("Неизвестная версия сохранения");
         if (state.loans == null) state.loans = new ArrayList<>();
+        for (var a : state.accounts.values()) if (a.reputation == null) a.reputation = new LinkedHashMap<>();
         for (var g : config.goods) {
             catalog.put(g.id(), g);
             state.quotes.computeIfAbsent(g.id(), id -> {
@@ -46,6 +47,7 @@ public final class MarketEngine {
         if (state.schema == 3) { longEvents().migrate(); state.schema = 4; }
         else longEvents().fillMissing();
         if (state.schema == 4) state.schema = 5;
+        if (state.schema == 5) state.schema = 6;
         validateState();
     }
 

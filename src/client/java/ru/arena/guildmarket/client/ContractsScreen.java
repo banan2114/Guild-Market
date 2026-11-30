@@ -36,7 +36,12 @@ final class ContractsScreen extends MarketChildScreen {
     private String reason(MarketView.ContractRow c){
         if(parent.busy())return "Ожидается ответ или торговля заблокирована";
         if(c==null||c.expires()<=parent.data().hour())return "Контракт истёк; обновите данные";
-        if(!c.accepted())return !parent.data().contractsEnabled()?"Новые заказы отключены":parent.data().contracts().stream().filter(MarketView.ContractRow::accepted).count()>=Contracts.ACTIVE_LIMIT?"У вас уже два активных контракта":"";
+        if(!c.accepted()){
+            if(!parent.data().contractsEnabled())return "Новые заказы отключены";
+            if(c.bulk()&&Reputation.tierOf(parent.data().reputation().getOrDefault(c.sector(),0))<Reputation.BULK_TIER)return "Крупный заказ: нужна репутация «Свой» в гильдии «"+MarketEngine.sectorName(c.sector())+"»";
+            if(parent.data().contracts().stream().filter(MarketView.ContractRow::accepted).count()>=Contracts.ACTIVE_LIMIT)return "У вас уже два активных контракта";
+            return "";
+        }
         return good(c.item()).held()<1?"Нет обычных предметов этого вида в основном инвентаре":"";
     }
     private void tip(ButtonWidget b,String value){if(!Objects.equals(tips.get(b),value)){tips.put(b,value);b.setTooltip(Tooltip.of(Text.literal(value)));}}
@@ -47,7 +52,7 @@ final class ContractsScreen extends MarketChildScreen {
         else if(c.accepted()){
             count=Math.min(64,Math.min(g.held(),c.count()-c.delivered()));if(count<1)return;action="contract_deliver";title="Сдать партию?";
             lines=List.of(g.name()+" × "+count,"Получите: "+MarketScreen.money(c.unitPrice()*count),"Предметы уйдут из основного инвентаря.","Цена зафиксирована. Налога и комиссии нет.");
-        }else{action="contract_accept";title="Принять контракт?";lines=List.of(g.name()+" × "+c.count()+" по "+MarketScreen.money(c.unitPrice()),"Всего за выполнение: "+MarketScreen.money(c.unitPrice()*c.count()),"Можно сдавать частями. Оплата за каждую партию.","Срок: "+HistoryUi.duration(parent.data().contractLifetime(),parent.data().ticksPerHour())+". За отказ/провал штрафа нет.");}
+        }else{action="contract_accept";title="Принять контракт?";var linesList=new ArrayList<>(List.of(g.name()+" × "+c.count()+" по "+MarketScreen.money(c.unitPrice()),"Всего за выполнение: "+MarketScreen.money(c.unitPrice()*c.count()),"Можно сдавать частями. Оплата за каждую партию.","Срок: "+HistoryUi.duration(parent.data().contractLifetime(),parent.data().ticksPerHour())+". За отказ/провал штрафа нет."));if(c.bulk())linesList.add("КРУПНЫЙ ЗАКАЗ ×1.6. Награда по той же цене — доступен с репутации «Свой».");lines=List.copyOf(linesList);}
         client.setScreen(new ConfirmTradeScreen(parent,new MarketScreen.Trade(action,c.item(),count,c.unitPrice(),c.id(),parent.data().revision(),title,lines),this));
     }
     @Override public void tick(){super.tick();if(!ids.equals(visible()))init();else update();}
@@ -56,7 +61,7 @@ final class ContractsScreen extends MarketChildScreen {
         if(ids.isEmpty())wrapped(c,active?"Активных контрактов нет. Выберите заказ в «Доступных».":parent.data().contractsEnabled()?"Все заказы разобраны. Новые появятся после обновления доски.":"Новые контракты отключены. Принятые можно выполнить или прекратить.",x+12,y+65,w-24,MUTED);
         String hover=null;
         for(int i=0;i<ids.size();i++){var order=entry(ids.get(i));if(order==null)continue;int by=y+58+i*65;var g=good(order.item());
-            text(c,g.name()+" · "+MarketEngine.sectorName(order.sector()),x+12,by+2,WHITE,w-115);
+            text(c,g.name()+" · "+MarketEngine.sectorName(order.sector())+(order.bulk()?" · крупный":""),x+12,by+2,order.bulk()?GOLD:WHITE,w-115);
             text(c,order.accepted()?"Сдано "+order.delivered()+" / "+order.count():order.count()+" шт. × "+MarketScreen.money(order.unitPrice()),x+12,by+17,GOLD,w-115);
             text(c,order.accepted()?"Осталось: "+MarketScreen.money((order.count()-order.delivered())*order.unitPrice()):"Всего: "+MarketScreen.money(order.count()*order.unitPrice()),x+12,by+31,MUTED,w-115);
             text(c,"До "+(order.accepted()?"срока":"смены доски")+": ~"+HistoryUi.duration(Math.max(0,order.expires()-parent.data().hour()),parent.data().ticksPerHour()),x+12,by+45,MUTED,w-24);
@@ -64,6 +69,8 @@ final class ContractsScreen extends MarketChildScreen {
             if(mx>=x+10&&mx<x+w-100&&my>=by&&my<by+62)hover=g.name()+"\n"+MarketEngine.sectorName(order.sector())+" · "+order.count()+" шт. по "+MarketScreen.money(order.unitPrice())+"\nЦена фиксируется при принятии. Платёж за каждую партию, без налога. Срок идёт только при работающем мире. Сданное не возвращается, за отказ штрафа нет.";
         }
         String status=parent.statusMessage();if(status.isEmpty())status="Доска обновится через ~"+HistoryUi.duration(Math.max(0,parent.data().contractsRefresh()-parent.data().hour()),parent.data().ticksPerHour());
+        StringBuilder rep=new StringBuilder("Репутация: ");boolean anyRep=false;for(String sector:Reputation.SECTORS){int pts=parent.data().reputation().getOrDefault(sector,0);if(pts<=0)continue;if(anyRep)rep.append(" · ");rep.append(MarketEngine.sectorName(sector)).append(' ').append(Reputation.nameOf(Reputation.tierOf(pts)));anyRep=true;}if(!anyRep)rep.append("нейтральная во всех гильдиях");
+        text(c,rep.toString(),x+12,y+h-56,GOLD,w-24);
         text(c,status,x+10,y+h-43,MUTED,w-20);text(c,(page+1)+" / "+MarketUiModel.pages(entries().size(),rows()),x+79,y+h-23,MUTED,70);
         super.render(c,mx,my,delta);if(hover!=null)c.drawOrderedTooltip(textRenderer,textRenderer.wrapLines(Text.literal(hover),Math.min(300,width-24)),mx,my);
     }

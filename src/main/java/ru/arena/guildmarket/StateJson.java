@@ -44,7 +44,7 @@ public final class StateJson {
     }
     public static MarketState decode(String text) throws IOException {
         JsonObject o = object(parse(text));
-        number(o, "schema", 1, 5); number(o, "hour", 0, Long.MAX_VALUE - 10000);
+        number(o, "schema", 1, 6); number(o, "hour", 0, Long.MAX_VALUE - 10000);
         number(o, "tickRemainder", 0, 72000); number(o, "randomState", Long.MIN_VALUE, Long.MAX_VALUE);
         number(o, "nextId", 1, Long.MAX_VALUE - 10000); number(o, "buyerFunds", 0, 100_000_000);
         // v0.1.0 has no revision. Migration is additive and does not reset assets.
@@ -68,6 +68,15 @@ public final class StateJson {
             var journal = array(required(a, "journal"));
             if (journal.size() > 200) throw new IOException("Слишком длинный журнал");
             for (var j : journal) text(j, 512);
+            // Reputation: additive in schema 6. Keys must be known sectors; points are bounded.
+            if(a.has("reputation")) {
+                if(o.get("schema").getAsInt()<6) throw new IOException("Поле reputation требует schema 6");
+                var reputation=object(required(a,"reputation"));
+                for(var r:reputation.entrySet()) {
+                    if(!List.of("farm","mine","build","wild").contains(r.getKey())) throw new IOException("Неизвестная гильдия в репутации: " + r.getKey());
+                    integer(r.getValue(),0,9999);
+                }
+            }
             // Additive migration: old accounts have no favorites; explicit null/corrupt lists are rejected.
             if(a.has("favorites")) {
                 var favorites=array(required(a,"favorites"));
@@ -88,7 +97,8 @@ public final class StateJson {
             var contractFunds=object(required(o,"contractFunds"));
             if(o.get("contractDay").getAsLong()>=0)for(String sector:List.of("farm","mine","build","wild"))number(contractFunds,sector,0,100_000_000);
             var contracts=array(required(o,"contracts"));if(contracts.size()>4096)throw new IOException("Слишком много контрактов");
-            for(var entry:contracts){var c=object(entry);number(c,"id",1,Long.MAX_VALUE-10000);string(c,"owner",64);string(c,"item",128);string(c,"sector",8);number(c,"count",1,512);number(c,"delivered",0,511);number(c,"unitPrice",1,200_000_000);number(c,"expires",1,Long.MAX_VALUE-1000);number(c,"acceptedDay",-1,Long.MAX_VALUE/24);}
+            for(var entry:contracts){var c=object(entry);number(c,"id",1,Long.MAX_VALUE-10000);string(c,"owner",64);string(c,"item",128);string(c,"sector",8);number(c,"count",1,512);number(c,"delivered",0,511);number(c,"unitPrice",1,200_000_000);number(c,"expires",1,Long.MAX_VALUE-1000);number(c,"acceptedDay",-1,Long.MAX_VALUE/24);
+                if(c.has("bulk")){if(schema<6)throw new IOException("Поле bulk требует schema 6");if(!c.get("bulk").isJsonPrimitive()||!c.get("bulk").getAsJsonPrimitive().isBoolean())throw new IOException("Некорректный bulk");}}
         } else {
             // New fields must not be smuggled into an old schema and silently discarded on migration.
             for(String key:List.of("contracts","contractFunds","contractDay","contractRandomState"))if(o.has(key))throw new IOException("Поля контрактов требуют schema 2");
@@ -117,7 +127,7 @@ public final class StateJson {
         } else {
             if(o.has("loans"))throw new IOException("Поле loans требует schema 5");
         }
-        if(schema==4 || schema==5) {
+        if(schema>=4) {
             var events=array(required(o,"longEvents"));
             if(events.size()>2)throw new IOException("Слишком много долгосрочных событий");
             for(var entry:events){

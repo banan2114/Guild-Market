@@ -57,13 +57,43 @@ public final class Bank {
         }
     }
 
+    /** Sector the guild would lend from right now: the deepest budget, ties to the earliest guild. */
+    public String preferredSector() {
+        String[] sectors = MarketEngine.sectorIds();
+        String sector = sectors[0]; long best = -1;
+        for (String s : sectors) {
+            long funds = e.state.guildFunds.get(s);
+            if (funds > best) { best = funds; sector = s; }
+        }
+        return sector;
+    }
+    /** Interest rebate, in percentage points, a borrower from {@code owner} would get right now (same rule as {@link #take}). */
+    public long previewRebatePp(String owner) {
+        return rebateFor(Reputation.tier(e.account(owner), preferredSector()));
+    }
+    /** Whether the issuance fee would be waived for {@code owner} right now («Уважаемый» in the funding guild). */
+    public boolean previewFeeWaived(String owner) {
+        return Reputation.tier(e.account(owner), preferredSector()) >= Reputation.FEE_WAIVED_TIER;
+    }
     /** Flat interest for (principal, term). */
     public long interestFor(long principal, long termHours) {
         for (int i = 0; i < TERMS_HOURS.length; i++)
             if (TERMS_HOURS[i] == termHours) return TradeMath.roundedCharge(principal, RATE_PCT[i] / 100.0);
         throw MarketEngine.failFor("Недоступный срок: 48, 96 или 168 часов");
     }
-    public long feeFor(long principal) { return TradeMath.roundedCharge(principal, FEE_RATE); }
+    /** Interest rebate (in percentage points) for a borrower of the given sector's rank. */
+    public long rebateFor(int tier) { return Math.clamp(tier, 0, Reputation.MAX_RATE_REBATE); }
+    public long interestFor(long principal, long termHours, int tier) {
+        for (int i = 0; i < TERMS_HOURS.length; i++)
+            if (TERMS_HOURS[i] == termHours)
+                return TradeMath.roundedCharge(principal, Math.max(0, RATE_PCT[i] - rebateFor(tier)) / 100.0);
+        throw MarketEngine.failFor("Недоступный срок: 48, 96 или 168 часов");
+    }
+    public long feeFor(long principal, int tier) {
+        return tier >= Reputation.FEE_WAIVED_TIER ? 0 : TradeMath.roundedCharge(principal, FEE_RATE);
+    }
+    /** Backwards-compatible flat fee (rank 0). */
+    public long feeFor(long principal) { return feeFor(principal, 0); }
     /** The borrower's active (open or overdue) loan, if any. */
     public Optional<Loan> activeLoan(String owner) {
         return e.state.loans.stream().filter(l -> l.owner.equals(owner) && (l.status.equals("open") || l.status.equals("overdue"))).findFirst();
@@ -75,19 +105,16 @@ public final class Bank {
         long p = principal;
         if (p < e.config.bankMinLoan || p > e.config.bankMaxLoan)
             throw MarketEngine.failFor("Кредит: от " + MarketEngine.money(e.config.bankMinLoan) + " до " + MarketEngine.money(e.config.bankMaxLoan));
-        long interest = interestFor(p, termHours);
         if (activeLoan(owner).isPresent()) throw MarketEngine.failFor("У вас уже есть активный кредит");
         var a = e.account(owner);
-        long fee = feeFor(p);
-        if (a.cash < fee) throw MarketEngine.failFor("Недостаточно денег на комиссию " + MarketEngine.money(fee));
         // Fund from the deepest sector: the guild lends what it will anyway re-fill daily.
-        String[] sectors = MarketEngine.sectorIds();
-        String sector = sectors[0]; long best = -1;
-        for (String s : sectors) {
-            long funds = e.state.guildFunds.get(s);
-            if (funds > best) { best = funds; sector = s; }
-        }
+        String sector = preferredSector();
+        long best = e.state.guildFunds.get(sector);
         if (best < p) throw MarketEngine.failFor("Гильдия исчерпала выдаваемые средства на сегодня (" + MarketEngine.money(best) + " доступно)");
+        int tier = Reputation.tier(a, sector);
+        long interest = interestFor(p, termHours, tier);
+        long fee = feeFor(p, tier);
+        if (a.cash < fee) throw MarketEngine.failFor("Недостаточно денег на комиссию " + MarketEngine.money(fee));
         a.cash -= fee;
         e.state.guildFunds.put(sector, best - p + fee);
         credit(a, p);
@@ -96,7 +123,8 @@ public final class Bank {
         loan.takenAt = e.state.hour; loan.due = e.state.hour + termHours; loan.sector = sector; loan.status = "open";
         e.state.loans.add(loan);
         pruneSettled();
-        e.log(a, "Кредит #" + loan.id + ": " + MarketEngine.money(p) + " из средств «" + MarketEngine.sectorName(sector) + "» на " + termHours + " ч; ставка " + (interest * 100 / p) + "% (" + MarketEngine.money(interest) + "), комиссия " + MarketEngine.money(fee) + ". Вернуть до Ч" + loan.due + ": " + MarketEngine.money(owedNow(loan)));
+        long rebate = rebateFor(tier);
+        e.log(a, "Кредит #" + loan.id + ": " + MarketEngine.money(p) + " из средств «" + MarketEngine.sectorName(sector) + "» на " + termHours + " ч; проценты " + MarketEngine.money(interest) + (rebate > 0 ? " (скидка репутации −" + rebate + " п.п.)" : "") + (fee > 0 ? ", комиссия " + MarketEngine.money(fee) : ", комиссия снята за репутацию «Уважаемый+»") + ". Вернуть до Ч" + loan.due + ": " + MarketEngine.money(owedNow(loan)));
         return loan.id;
     }
 
@@ -110,6 +138,7 @@ public final class Bank {
         e.state.guildFunds.put(loan.sector, e.state.guildFunds.getOrDefault(loan.sector, 0L) + total);
         loan.status = "repaid";
         e.log(a, "Кредит #" + loan.id + " возвращён досрочно: " + MarketEngine.money(total) + " (основной долг " + MarketEngine.money(loan.principal) + " + проценты " + MarketEngine.money(loan.interest) + ")");
+        Reputation.adjust(a, loan.sector, +5, e);
     }
 
     /** Once per market hour (before contracts): collect dues, flag overdue, default at the end of grace. */
@@ -126,6 +155,7 @@ public final class Bank {
                 e.state.guildFunds.put(loan.sector, e.state.guildFunds.getOrDefault(loan.sector, 0L) + total);
                 loan.status = "repaid";
                 e.log(a, "Кредит #" + loan.id + " возвращён: " + MarketEngine.money(total) + " списано автоматически");
+                Reputation.adjust(a, loan.sector, +5, e);
                 continue;
             }
             if (loan.status.equals("open")) {
@@ -134,6 +164,7 @@ public final class Bank {
                 loan.status = "overdue";
                 loan.due = e.state.hour + GRACE_HOURS;
                 e.log(a, "Срок кредита #" + loan.id + " вышел: не хватает до " + MarketEngine.money(total) + ". Отсрочка до Ч" + loan.due + ", пеня " + MarketEngine.money(penalty) + " уже добавлена. После отсрочки гильдия изымет товар из почты.");
+                Reputation.adjust(a, loan.sector, -2, e);
                 continue;
             }
             // Already overdue, grace expired: seize the mailbox at vendor prices, never more than owed.
@@ -143,6 +174,7 @@ public final class Bank {
             loan.status = "defaulted";
             e.log(a, "Кредит #" + loan.id + " не возвращён: гильдия изъяла товар из почты на " + MarketEngine.money(seizedValue)
                 + (remainder > 0 ? "; остаток долга " + MarketEngine.money(remainder) + " гильдия списывает как убыток" : "") + ". Новый кредит можно взять снова.");
+            Reputation.adjust(a, loan.sector, -10, e);
         }
         pruneSettled();
     }

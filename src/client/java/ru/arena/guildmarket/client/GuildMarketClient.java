@@ -20,7 +20,7 @@ public final class GuildMarketClient implements ClientModInitializer {
             while(open.wasPressed()){
                 if(!(client.currentScreen instanceof MarketScreen)&&!(client.currentScreen instanceof MarketChildScreen)
                     &&!send(new Request("open","",0,0,0,0,UUID.randomUUID()))&&client.player!=null)
-                    client.player.sendMessage(Text.literal("Нужен Guild Market 0.6.0 на сервере."),false);
+                    client.player.sendMessage(Text.literal("Нужен Guild Market 0.7.0 на сервере."),false);
             }
         });
         ClientPlayNetworking.registerGlobalReceiver(Reply.ID,(payload,context)->context.client().execute(()->{

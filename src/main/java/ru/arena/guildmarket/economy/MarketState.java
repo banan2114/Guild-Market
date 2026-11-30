@@ -3,7 +3,7 @@ package ru.arena.guildmarket.economy;
 import java.util.*;
 
 public final class MarketState {
-    public int schema = 5;
+    public int schema = 6;
     /** Active long-term events (Stage 3); see LongEvents. Persisted so deadlines survive reloads. */
     public List<LongEvent> longEvents = new ArrayList<>();
     /** Permanent extra food consumption left by completed settlements (1.0 = none). */
@@ -67,6 +67,8 @@ public final class MarketState {
         public long unitPrice;
         public long expires;
         public long acceptedDay = -1;
+        /** Bulk contract (крупный заказ): bigger batch, requires «Свой» reputation to accept. */
+        public boolean bulk;
     }
     public static final class Quote {
         public long price;
@@ -80,6 +82,8 @@ public final class MarketState {
         public Map<String, Integer> mailbox = new LinkedHashMap<>();
         public List<String> journal = new ArrayList<>();
         public List<String> favorites = new ArrayList<>();
+        /** Reputation with the guilds, sector → points (farm/mine/build/wild). Additive in schema 6. */
+        public Map<String, Integer> reputation = new LinkedHashMap<>();
     }
     public static final class Order {
         public long id;
