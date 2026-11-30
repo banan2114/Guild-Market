@@ -60,7 +60,7 @@ public final class StateJson {
             for (var p : history) integer(p, 1, 40_000_000);
         }
         JsonObject accounts = object(required(o, "accounts"));
-        if (accounts.size() > 4096) throw new IOException("Слишком много счетов");
+        if (accounts.size() > 16384) throw new IOException("Слишком много счетов");
         for (var entry : accounts.entrySet()) {
             var a = object(entry.getValue()); number(a, "cash", 0, 1_000_000_000_000L);
             var mail = object(required(a, "mailbox"));

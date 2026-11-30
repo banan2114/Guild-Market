@@ -19,6 +19,24 @@ class MarketEngineTest {
         assertEquals(49_999, e.account("a").cash);
         assertEquals(50_000, e.account("b").cash);
     }
+    @Test void favoritesAreCappedAtServerLimit() {
+        // Каталог по умолчанию ровно 128 товаров: чтобы лимит мог сработать, берём расширенный.
+        var c = new MarketConfig();
+        var goods = new ArrayList<>(c.goods);
+        for (int i = 0; i < 10; i++) goods.add(new MarketConfig.Good("minecraft:gm_test_item_" + i, "Тест " + i, "farm", 100, 8));
+        c.goods = goods;
+        var e = new MarketEngine(c, new MarketState());
+        var a = e.account("a");
+        for (int i = 0; i < 128; i++) e.favorite("a", e.config.goods.get(i).id(), true);
+        assertEquals(128, a.favorites.size());
+        String extra = e.config.goods.stream().map(MarketConfig.Good::id).filter(id -> !a.favorites.contains(id)).findFirst().orElseThrow();
+        assertThrows(IllegalArgumentException.class, () -> e.favorite("a", extra, true));
+        // снятие и повторное добавление остаются доступны при заполненном списке
+        e.favorite("a", a.favorites.get(0), false);
+        e.favorite("a", extra, true);
+        assertEquals(128, a.favorites.size());
+        e.validateState();
+    }
     @Test void listingEscrowsCountAndChargesExactFee() {
         var e = fresh(); var o = e.list("a", WHEAT, 16, 120);
         assertEquals(16, o.count); assertEquals(50_000 - 39, e.account("a").cash);

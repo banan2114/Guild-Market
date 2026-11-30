@@ -109,6 +109,11 @@ class ReputationTest {
         var a = e.account("a");
         String sector = e.state.loans.getFirst().sector;
         a.cash = 1_000_000;
+        e.bank().repay("a"); // в тот же час: очки НЕ начисляются (кредит должен пробыть ≥6 ч)
+        assertEquals(0, Reputation.points(a, sector));
+        e.bank().take("a", 250_000, 48); // hmm — активных кредитов не должно остаться: предыдущий погашен
+        for (int i = 0; i < 6; i++) e.advanceHour();
+        a.cash = 1_000_000;
         e.bank().repay("a");
         assertEquals(5, Reputation.points(a, sector));
         // now default path: take, starve, let it default

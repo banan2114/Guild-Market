@@ -135,14 +135,17 @@ public final class GuildMarket implements ModInitializer {
     }
     private void handle(ServerPlayerEntity p, Request r) {
         if (!ready(p, r.token()) || !ensureAccount(p)) return;
-        if (r.action().equals("open")) { open(p, r.token()); return; }
-        if (r.action().equals("refresh")) { send(p, "", false, r.token()); return; }
+        // Одно окно анти-спама (2 тика) на ВСЕ действия, включая open и refresh: иначе скрипт
+        // может заставить сервер пересобирать полную проекцию рынка каждый пакет. Легитимный клиент опрашивает раз в 60 тиков.
         int now = p.getServer().getTicks(); Integer last = lastRequest.get(p.getUuid());
         if (last != null && now - last >= 0 && now - last < 2) {
-            if (!r.action().equals("refresh")) send(p, "Слишком быстро. Проверьте данные и повторите действие.", false, r.token());
+            if (r.action().equals("refresh") || r.action().equals("open")) return; // фоновый опрос: молча отбрасываем
+            send(p, "Слишком быстро. Проверьте данные и повторите действие.", false, r.token());
             return;
         }
         lastRequest.put(p.getUuid(), now);
+        if (r.action().equals("open")) { open(p, r.token()); return; }
+        if (r.action().equals("refresh")) { send(p, "", false, r.token()); return; }
         String message;
         try {
             var result = MarketTransactions.execute(engine, r.revision(), () -> copyInventory(p.getInventory().main), GuildMarket::copyInventory,

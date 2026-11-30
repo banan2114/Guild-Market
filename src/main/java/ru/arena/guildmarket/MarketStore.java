@@ -34,6 +34,7 @@ public final class MarketStore {
             c = GSON.fromJson(original, MarketConfig.class);
             if(c!=null && CatalogUpgrade.apply(c,original)) {
                 c.validate();Path backup=p.resolveSibling("guildmarket.pre-0.2.json.bak");
+                // Name kept from 0.2: the first (oldest) snapshot is never overwritten by later editions.
                 if(!Files.exists(backup))Files.copy(p,backup);
                 Path temp=p.resolveSibling("guildmarket.config-upgrade.tmp");
                 writeForced(temp,GSON.toJson(c).getBytes(StandardCharsets.UTF_8));replace(temp,p);

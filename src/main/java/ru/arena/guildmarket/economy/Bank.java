@@ -11,7 +11,7 @@ import static ru.arena.guildmarket.economy.MarketState.Loan;
  * deepest budget to the borrower; at repayment principal+interest move back. Interest is a flat
  * fee fixed at issuance and never compounds — the player can always tell exactly what the loan costs.
  *
- * <p>One active loan per account. The borrower picks any term from 24 to 336 h in 24 h steps; interest is flat,
+ * <p>One active loan per account. Reputation for repayment is granted only after {@value #REPUTATION_MIN_HOURS} market hours outstanding (anti take/repay farming). The borrower picks any term from 24 to 336 h in 24 h steps; interest is flat,
  * 2 % per 24 h block (24 h → 2 %, 168 h → 14 %, 336 h → 28 %), plus a 1 %
  * issuance fee (paid up front, credited to the same sector). If the borrower cannot pay at the
  * due hour, the loan becomes {@code overdue}: a 24 h grace starts and a one-off 5 % penalty is added
@@ -35,6 +35,9 @@ public final class Bank {
     public static final int GRACE_HOURS = 24;
     /** Keep at most one settled loan in history per account for the projection; the rest are pruned. */
     public static final int HISTORY_PER_OWNER = 1;
+    /** Reputation is awarded only once the loan has been outstanding this many market hours —
+     * same-minute take/repay loops must not farm reputation for free. */
+    public static final long REPUTATION_MIN_HOURS = 6;
 
     private final MarketEngine e;
     Bank(MarketEngine engine) { e = engine; }
@@ -142,8 +145,11 @@ public final class Bank {
         a.cash -= total;
         e.state.guildFunds.put(loan.sector, e.state.guildFunds.getOrDefault(loan.sector, 0L) + total);
         loan.status = "repaid";
-        e.log(a, "Кредит #" + loan.id + " возвращён досрочно: " + MarketEngine.money(total) + " (основной долг " + MarketEngine.money(loan.principal) + " + проценты " + MarketEngine.money(loan.interest) + ")");
-        Reputation.adjust(a, loan.sector, +5, e);
+        long outstanding = e.state.hour - loan.takenAt;
+        boolean earned = outstanding >= REPUTATION_MIN_HOURS;
+        e.log(a, "Кредит #" + loan.id + " возвращён досрочно: " + MarketEngine.money(total) + " (основной долг " + MarketEngine.money(loan.principal) + " + проценты " + MarketEngine.money(loan.interest) + ")"
+            + (earned ? "" : ". Очки репутации не начислены: кредит должен пробыть в обороте не менее " + REPUTATION_MIN_HOURS + " ч"));
+        if (earned) Reputation.adjust(a, loan.sector, +5, e);
     }
 
     /** Once per market hour (before contracts): collect dues, flag overdue, default at the end of grace. */
@@ -160,7 +166,7 @@ public final class Bank {
                 e.state.guildFunds.put(loan.sector, e.state.guildFunds.getOrDefault(loan.sector, 0L) + total);
                 loan.status = "repaid";
                 e.log(a, "Кредит #" + loan.id + " возвращён: " + MarketEngine.money(total) + " списано автоматически");
-                Reputation.adjust(a, loan.sector, +5, e);
+                if (e.state.hour - loan.takenAt >= REPUTATION_MIN_HOURS) Reputation.adjust(a, loan.sector, +5, e);
                 continue;
             }
             if (loan.status.equals("open")) {

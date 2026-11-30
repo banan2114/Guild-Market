@@ -6,6 +6,9 @@ import static ru.arena.guildmarket.economy.MarketState.*;
 /** Pure Java, server-thread only. Inventory transfer belongs to the Minecraft adapter. */
 public final class MarketEngine {
     public static final int HISTORY_LIMIT = 200;
+    /** NPC willingness to pay for player lots, as a fraction of the current quote. Shared with OrderDiagnostics. */
+    public static final double NPC_WILLINGNESS_MIN = .96;
+    public static final double NPC_WILLINGNESS_MAX = 1.16;
     private final List<SaleNotifications.Sale> sales = new ArrayList<>();
     public List<SaleNotifications.Sale> drainSales() { var result=List.copyOf(sales);sales.clear();return result; }
     private final List<ReturnNotifications.Return> returns = new ArrayList<>();
@@ -84,7 +87,7 @@ public final class MarketEngine {
             if (o.expires < 1 || o.seller == null || o.seller.length() > 96 || o.id < 1 || o.id >= state.nextId || !ids.add(o.id) || o.count < 1 || o.count > 64 || o.unitPrice < 1 || o.unitPrice > 200_000_000)
                 throw new IllegalArgumentException("Повреждённая NPC-заявка");
         }
-        if (state.orders.size() > 4096 || state.offers.size() > 256 || state.accounts.size() > 4096)
+        if (state.orders.size() > 4096 || state.offers.size() > 256 || state.accounts.size() > 16384)
             throw new IllegalArgumentException("Превышен безопасный размер экономики");
         for (var entry : state.accounts.entrySet()) {
             if (entry.getKey() == null || entry.getKey().isBlank() || entry.getKey().length() > 64)
@@ -200,10 +203,15 @@ public final class MarketEngine {
         a.journal.set(0,a.journal.getFirst()+"; из почты");
         return order;
     }
+    /** Hard cap on per-account favorites (mirrors StateJson/validateState). */
+    public static final int FAVORITES_LIMIT = 128;
     /** Explicit target state makes a retry harmless; the adapter still checks revisions. */
     public void favorite(String owner,String item,boolean enabled) {
         good(item);var favorites=account(owner).favorites;
-        if(enabled&&!favorites.contains(item))favorites.add(item);
+        if(enabled&&!favorites.contains(item)){
+            if(favorites.size()>=FAVORITES_LIMIT)throw fail("Слишком много избранных товаров (максимум "+FAVORITES_LIMIT+"). Уберите лишнее.");
+            favorites.add(item);
+        }
         else if(!enabled)favorites.remove(item);
     }
     public void cancel(String owner, long id) {
@@ -304,7 +312,7 @@ public final class MarketEngine {
         if (config.npcListings) for (Offer o : state.offers) if (o.expires > state.hour) offersByItem.computeIfAbsent(o.item, k -> new ArrayList<>()).add(o);
         for (var g : config.goods) {
             int demand = Math.max(1, (int) (g.liquidity() * (.35 + random() * .8) * wh.demandFactor(g.id()) * elasticity().demandMultiplier(g.id())));
-            long willingness = Math.round(quote(g.id()).price * (.96 + random() * .20));
+            long willingness = Math.round(quote(g.id()).price * (NPC_WILLINGNESS_MIN + random() * (NPC_WILLINGNESS_MAX - NPC_WILLINGNESS_MIN)));
             // Cheapest NPC supply consumes the same demand pool as player lots.
             record Candidate(long price, long id, Order order, Offer offer) {}
             List<Candidate> book = new ArrayList<>();

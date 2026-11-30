@@ -7,7 +7,8 @@ import java.util.*;
  *
  * <ul>
  * <li>Points are awarded for delivering contracts (+1 per 16 units, at least +1 per delivery)
- * and for on-time loan repayment (+5, whichever sector funded the loan).</li>
+ * and for loan repayment (+5, whichever sector funded the loan) once the loan has been
+ * outstanding for at least {@code Bank.REPUTATION_MIN_HOURS} market hours.</li>
  * <li>Points are LOST for loan misconduct only: becoming overdue −2, defaulting −10. There is
  * deliberately no penalty for abandoning a contract (explicit product decision) and none for
  * failed sales, expired lots or missed board refreshes.</li>
