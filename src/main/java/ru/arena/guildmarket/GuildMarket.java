@@ -208,21 +208,26 @@ public final class GuildMarket implements ModInitializer {
         if (a == null) { p.sendMessage(Text.literal(error == null ? "Счёт не готов" : error), false); return; }
         List<MarketView.Row> rows = new ArrayList<>();
         var warehouses = engine.warehouses();
+        String who = owner(p);
+        // One-pass census of inventory and escrow instead of a full scan per good (refresh is polled).
+        Map<String,Integer> escrowByItem = new HashMap<>();
+        for (var o : engine.state.orders) if (o.owner.equals(who)) escrowByItem.merge(o.item, o.count, Integer::sum);
+        Map<String,Integer> held = InventoryOps.census(p.getInventory().main, s -> Registries.ITEM.getId(s.getItem()).toString(), GuildMarket::template, STACKS);
         for (var g : engine.config.goods) {
             var q = engine.quote(g.id());
-            int escrow = engine.state.orders.stream().filter(o -> o.owner.equals(owner(p)) && o.item.equals(g.id())).mapToInt(o -> o.count).sum();
+            int escrow = escrowByItem.getOrDefault(g.id(), 0);
             var stockStatus = warehouses.status(g.id());
             rows.add(new MarketView.Row(g.id(), g.name(), g.sector(), q.price, engine.maxUnitPrice(g.id()), engine.vendorPrice(g.id()), engine.vendorCapacity(g.id()),
-                engine.state.guildFunds.get(g.sector()), InventoryOps.count(p.getInventory().main, template(g.id()), STACKS), a.mailbox.getOrDefault(g.id(), 0), escrow, List.copyOf(q.history), a.favorites.contains(g.id()),
+                engine.state.guildFunds.get(g.sector()), held.getOrDefault(g.id(), 0), a.mailbox.getOrDefault(g.id(), 0), escrow, List.copyOf(q.history), a.favorites.contains(g.id()),
                 (int) Math.round(warehouses.stock(g.id())), warehouses.target(g.id()), warehouses.capacity(g.id()), warehouses.reserved(g.id()), stockStatus.label(), stockStatus.note()));
         }
         var offers = engine.config.npcListings ? engine.state.offers.stream().map(o -> new MarketView.Listing(o.id, o.item, o.seller + " [NPC]", o.count, o.unitPrice, o.expires)).toList() : List.<MarketView.Listing>of();
-        var orders = engine.state.orders.stream().filter(o -> o.owner.equals(owner(p))).map(o -> new MarketView.Listing(o.id, o.item, "Ваш лот", o.count, o.unitPrice, o.expires, OrderDiagnostics.text(engine,o))).toList();
+        var orders = engine.state.orders.stream().filter(o -> o.owner.equals(who)).map(o -> new MarketView.Listing(o.id, o.item, "Ваш лот", o.count, o.unitPrice, o.expires, OrderDiagnostics.text(engine,o))).toList();
         MarketView view = new MarketView(engine.state.revision, engine.state.hour, a.cash, engine.state.headline, message,
             error != null, engine.config.npcListings, engine.config.npcBuyers, engine.config.listingFee, engine.config.salesTax,
             engine.config.ticksPerHour, engine.config.ticksPerHour - engine.state.tickRemainder, engine.state.buyerFunds, engine.config.maxOrders, engine.config.orderLifetimeHours,
             rows, offers, orders, List.copyOf(a.journal),
-            engine.state.contracts.stream().filter(c->owner(p).equals(c.owner)||(engine.config.contractsEnabled&&c.owner.isEmpty()&&c.expires>engine.state.hour)).map(c->new MarketView.ContractRow(c.id,c.item,c.sector,c.count,c.delivered,c.unitPrice,c.expires,!c.owner.isEmpty())).toList(),
+            engine.state.contracts.stream().filter(c->who.equals(c.owner)||(engine.config.contractsEnabled&&c.owner.isEmpty()&&c.expires>engine.state.hour)).map(c->new MarketView.ContractRow(c.id,c.item,c.sector,c.count,c.delivered,c.unitPrice,c.expires,!c.owner.isEmpty())).toList(),
             engine.config.contractsEnabled,(engine.state.hour/24+1)*24,engine.config.contractLifetimeHours,engine.config.warehousesEnabled,engine.config.longEventsEnabled,engine.longEvents().news());
         ServerPlayNetworking.send(p, new Reply(NETWORK_JSON.toJson(view), open, token));
     }

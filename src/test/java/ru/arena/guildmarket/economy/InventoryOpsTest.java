@@ -64,4 +64,14 @@ class InventoryOpsTest {
         var inv=new ArrayList<>(List.of(wheat(0)));var mail=wheat(10);InventoryOps.insert(inv,mail,OPS);
         assertNotSame(mail,inv.getFirst());assertEquals(10,inv.getFirst().count);assertEquals(0,mail.count);
     }
+    @Test void censusMatchesPerItemCountAndSkipsChangedComponents(){
+        var inv=new ArrayList<>(List.of(wheat(9),new Stack("wheat","renamed",40,64),new Stack("coal","default",64,64),
+            wheat(7),new Stack("coal","default",5,64),new Stack("wheat","default",0,64),new Stack("iron","named",3,64)));
+        var census=InventoryOps.census(inv,s->s.item,id->new Stack(id,"default",1,64),OPS);
+        for(String id:List.of("wheat","coal","iron")){
+            assertEquals(InventoryOps.count(inv,new Stack(id,"default",1,64),OPS),census.getOrDefault(id,0));
+        }
+        assertEquals(16,census.get("wheat"));assertEquals(69,census.get("coal"));assertEquals(0,census.getOrDefault("iron",0));
+        assertTrue(InventoryOps.census(new ArrayList<Stack>(),s->s.item,id->new Stack(id,"default",1,64),OPS).isEmpty());
+    }
 }

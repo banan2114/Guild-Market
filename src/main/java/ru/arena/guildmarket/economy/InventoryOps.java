@@ -1,6 +1,7 @@
 package ru.arena.guildmarket.economy;
 
-import java.util.List;
+import java.util.*;
+import java.util.function.Function;
 
 /** The same component-aware transfer algorithm is used in Minecraft and fake-stack tests. */
 public final class InventoryOps {
@@ -18,6 +19,21 @@ public final class InventoryOps {
         int n = 0;
         for (S s : inventory) if (!stacks.empty(s) && stacks.same(s, sample)) n = Math.addExact(n, stacks.count(s));
         return n;
+    }
+    /** One-pass census of default-component stacks keyed by good id. Equivalent to calling
+     * {@link #count} per id, but compares components once per inventory stack instead of once
+     * per (good × stack) — the market projection asks for every good on each refresh. */
+    public static <S> Map<String,Integer> census(List<S> inventory, Function<S,String> idOf, Function<String,S> sample, Stacks<S> stacks) {
+        Map<String,Integer> out = new HashMap<>();
+        Map<String,S> samples = new HashMap<>();
+        for (S s : inventory) {
+            if (stacks.empty(s)) continue;
+            String id = idOf.apply(s);
+            if (id == null) continue;
+            S tmpl = samples.computeIfAbsent(id, sample);
+            if (stacks.same(s, tmpl)) out.merge(id, stacks.count(s), Math::addExact);
+        }
+        return out;
     }
     public static <S> void take(List<S> inventory, S sample, int count, Stacks<S> stacks) {
         if (count < 1 || count > 64 || count(inventory, sample, stacks) < count)

@@ -236,24 +236,26 @@ public final class MarketEngine {
             state.eventSector = ""; state.eventFactor = 1;
             state.headline = "Обычная торговая сессия. Гильдии пополняют запасы каждые 24 часа.";
         }
-        longEvents().advance();
+        var le = longEvents();
+        le.advance();
         if (state.hour % 12 == 0) {
             String sector = SECTORS[(int) (random() * 4)];
             boolean boom = random() > .45;
             // Reconcile with long-term events: a sector already driven by a long event keeps the
             // news cause there; both RNG draws are still consumed so the stream stays deterministic.
-            if (!longEvents().affectsSector(sector)) {
+            if (!le.affectsSector(sector)) {
                 state.eventSector = sector;
                 state.eventFactor = boom ? 1.28 : .76;
                 state.eventUntil = state.hour + 8;
                 state.headline = (boom ? "Рост спроса: " : "Избыток поставок: ") + sectorName(state.eventSector) + " · до Ч" + state.eventUntil;
             }
         }
-        warehouses().advance();
+        var wh = warehouses();
+        wh.advance();
         for (var g : config.goods) {
             Quote q = quote(g.id());
             double fundamental = g.basePrice() * (g.sector().equals(state.eventSector) ? state.eventFactor : 1)
-                    * warehouses().fundamentalFactor(g.id());
+                    * wh.fundamentalFactor(g.id());
             double reversion = Math.log(fundamental / q.price) * .075;
             q.momentum = q.momentum * .55 + (random() * 2 - 1) * config.volatility;
             double move = Math.clamp(reversion + q.momentum + q.pressure * .012, -.10, .10);
@@ -282,21 +284,27 @@ public final class MarketEngine {
         }
     }
     private void fillOrders() {
+        var wh = warehouses();
+        // Index the book by item once per hour instead of scanning every lot/offer per good.
+        Map<String,List<Order>> ordersByItem = new HashMap<>();
+        for (Order o : state.orders) if (o.expires > state.hour) ordersByItem.computeIfAbsent(o.item, k -> new ArrayList<>()).add(o);
+        Map<String,List<Offer>> offersByItem = new HashMap<>();
+        if (config.npcListings) for (Offer o : state.offers) if (o.expires > state.hour) offersByItem.computeIfAbsent(o.item, k -> new ArrayList<>()).add(o);
         for (var g : config.goods) {
-            int demand = Math.max(1, (int) (g.liquidity() * (.35 + random() * .8) * warehouses().demandFactor(g.id())));
+            int demand = Math.max(1, (int) (g.liquidity() * (.35 + random() * .8) * wh.demandFactor(g.id())));
             long willingness = Math.round(quote(g.id()).price * (.96 + random() * .20));
             // Cheapest NPC supply consumes the same demand pool as player lots.
             record Candidate(long price, long id, Order order, Offer offer) {}
             List<Candidate> book = new ArrayList<>();
-            for (Order o : state.orders) if (o.item.equals(g.id()) && o.expires > state.hour) book.add(new Candidate(o.unitPrice, o.id, o, null));
-            if (config.npcListings) for (Offer o : state.offers) if (o.item.equals(g.id()) && o.expires > state.hour) book.add(new Candidate(o.unitPrice, o.id, null, o));
+            for (Order o : ordersByItem.getOrDefault(g.id(), List.of())) book.add(new Candidate(o.unitPrice, o.id, o, null));
+            for (Offer o : offersByItem.getOrDefault(g.id(), List.of())) book.add(new Candidate(o.unitPrice, o.id, null, o));
             book.sort(Comparator.comparingLong(Candidate::price).thenComparingLong(Candidate::id));
             for (var c : book) {
                 if (demand <= 0 || c.price > willingness) break;
                 int available = c.order != null ? c.order.count : c.offer.count;
                 int n = (int) Math.min(Math.min(demand, available), state.buyerFunds / c.price);
                 // Player lots enter guild stock and are bounded by free warehouse capacity.
-                if (c.order != null) n = Math.min(n, warehouses().intakeLimit(g.id()));
+                if (c.order != null) n = Math.min(n, wh.intakeLimit(g.id()));
                 if (n <= 0) continue;
                 long gross = c.price * n;
                 if (c.order != null) {
@@ -316,15 +324,17 @@ public final class MarketEngine {
     }
     private void replenishOffers() {
         if (!config.npcListings) { state.offers.clear(); return; }
+        Map<String,Integer> existing = new HashMap<>();
+        for (Offer o : state.offers) existing.merge(o.item, 1, Integer::sum);
         for (var g : config.goods) {
-            long existing = state.offers.stream().filter(o -> o.item.equals(g.id())).count();
-            if (existing >= 2) continue;
+            if (existing.getOrDefault(g.id(), 0) >= 2) continue;
             Offer o = new Offer(); o.id = state.nextId++; o.item = g.id();
             o.seller = SELLERS[(int) (random() * SELLERS.length)];
             o.unitPrice = Math.max(1, Math.round(quote(g.id()).price * (1.02 + random() * .22)));
             o.count = Math.max(1, Math.min(64, (int) (g.liquidity() * (.35 + random() * 1.3))));
             o.expires = state.hour + 4 + (int) (random() * 5);
             state.offers.add(o);
+            existing.merge(g.id(), 1, Integer::sum);
         }
     }
     double random() {

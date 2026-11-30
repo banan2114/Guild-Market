@@ -47,12 +47,13 @@ public final class Warehouses {
     /** Once per market hour, before prices are recomputed. Consumption returns demand;
      * external supply answers the gap to normal, never eating contract reservations. */
     public void advance(){
+        var le=e.longEvents();
         for(var g:e.config.goods){
             String id=g.id();int target=target(id),cap=capacity(id);
             double base=g.liquidity();
             // Long-term events shift the real flows; the supply response to a deficit is constrained
             // by the same event (suppliers cannot deliver through a collapse), so stock drains gradually.
-            double sf=e.longEvents().supplyFactor(id),cf=e.longEvents().consumptionFactor(id);
+            double sf=le.supplyFactor(id),cf=le.consumptionFactor(id);
             double consumption=base*cf;
             double reversion=(target-stock(id))*SUPPLY_REVERSION;
             if(reversion>0)reversion*=Math.min(1.0,sf);
