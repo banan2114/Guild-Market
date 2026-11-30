@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "guildmarket",
+  "version": "${version}",
+  "name": "Guild Market — Одиночная биржа",
+  "description": "Автономная экономика: NPC-аукцион, торговые гильдии, спрос и инвестиции.",
+  "authors": ["Arena"],
+  "license": "MIT",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["ru.arena.guildmarket.GuildMarket"],
+    "client": ["ru.arena.guildmarket.client.GuildMarketClient"]
+  },
+  "depends": { "fabricloader": ">=0.16.14", "minecraft": "1.21.1", "java": ">=21", "fabric-api": "*" }
+}

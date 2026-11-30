@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "ticksPerHour": 1200,
+  "npcListings": true,
+  "npcBuyers": true,
+  "saleNotifications": true,
+  "returnNotifications": true,
+  "volatility": 0.035,
+  "listingFee": 0.02,
+  "salesTax": 0.05,
+  "startingBalance": 50000,
+  "guildBudget": 1500000,
+  "buyerBudget": 750000,
+  "maxOrders": 16,
+  "orderLifetimeHours": 72,
+  "catalogEdition": 2,
+  "contractsEnabled": true,
+  "contractBudget": 250000,
+  "contractLifetimeHours": 40,
+  "contractRewardMin": 2.0,
+  "contractRewardMax": 2.5
+}

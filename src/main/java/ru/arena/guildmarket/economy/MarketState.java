@@ -1,0 +1,67 @@
+package ru.arena.guildmarket.economy;
+
+import java.util.*;
+
+public final class MarketState {
+    public int schema = 2;
+    public long contractDay = -1;
+    public long contractRandomState = 7153291L;
+    public Map<String,Long> contractFunds = new LinkedHashMap<>();
+    public List<Contract> contracts = new ArrayList<>();
+    public long hour;
+    public long revision;
+    public int tickRemainder;
+    public long randomState = 853719L;
+    public long nextId = 1;
+    public Map<String, Quote> quotes = new LinkedHashMap<>();
+    public Map<String, Account> accounts = new LinkedHashMap<>();
+    public List<Order> orders = new ArrayList<>();
+    public List<Offer> offers = new ArrayList<>();
+    public Map<String, Long> guildFunds = new LinkedHashMap<>();
+    public long buyerFunds;
+    public String eventSector = "";
+    public String headline = "Торговые пути открыты. Рынок ищет равновесие.";
+    public double eventFactor = 1;
+    public long eventUntil;
+
+    public static final class Contract {
+        public long id;
+        public String item;
+        public String sector;
+        public String owner = "";
+        public int count;
+        public int delivered;
+        public long unitPrice;
+        public long expires;
+        public long acceptedDay = -1;
+    }
+    public static final class Quote {
+        public long price;
+        public double momentum;
+        public double pressure;
+        public int soldThisHour;
+        public List<Long> history = new ArrayList<>();
+    }
+    public static final class Account {
+        public long cash;
+        public Map<String, Integer> mailbox = new LinkedHashMap<>();
+        public List<String> journal = new ArrayList<>();
+        public List<String> favorites = new ArrayList<>();
+    }
+    public static final class Order {
+        public long id;
+        public String owner;
+        public String item;
+        public int count;
+        public long unitPrice;
+        public long expires;
+    }
+    public static final class Offer {
+        public long id;
+        public String seller;
+        public String item;
+        public int count;
+        public long unitPrice;
+        public long expires;
+    }
+}
