@@ -83,7 +83,8 @@ public final class GuiSmoke implements ClientModInitializer {
                     case 27->{shot(client,"25-contract-abandon-320");client.currentScreen.close();client.currentScreen.close();press(client,"Купить");press(client,"Цена");}
                     case 28->{shot(client,"26-price-trend-320");client.currentScreen.close();var l=MarketUiModel.Layout.of(320,240);GLFW.glfwSetCursorPos(client.getWindow().getHandle(),(l.x()+40)*3,(l.bodyY()+36)*3);}
                     case 29->{shot(client,"27-price-tooltip-320");if(findButton(client,"Пшеница").getTooltip()!=null)throw new AssertionError("catalogue has duplicate widget tooltip");client.options.getGuiScale().setValue(2);GLFW.glfwSetWindowSize(client.getWindow().getHandle(),1280,720);client.onResolutionChanged();var l=MarketUiModel.Layout.of(640,360);GLFW.glfwSetCursorPos(client.getWindow().getHandle(),(l.x()+40)*2,(l.bodyY()+36)*2);}
-                    case 30->{shot(client,"28-price-tooltip-640");finish(client,"PASS: 30 actual-render snapshots; hover tooltip regression at both sizes, no duplicate widget tooltip; contracts board/active/accept/deliver/abandon, purchase per-offer max32 and input stability, hourly price trend; regression at 640x360/320x240; mail relist uses mailbox quantity and relist action; favorites filter; order diagnostics; four task tabs/history/confirmations; stable button identity across 100 read replies; form cursor retained. Fixture only; integrated-world test is separate.");
+                    case 30->{shot(client,"28-price-tooltip-640");GLFW.glfwSetCursorPos(client.getWindow().getHandle(),0,0);press(client,"Цена");}
+                    case 31->{shot(client,"29-price-stock-640");finish(client,"PASS: 31 actual-render snapshots; guild warehouse stock block (deficit/normal/surplus gauge, reservation note) at 640x360 and 320x240; hover tooltip regression at both sizes, no duplicate widget tooltip; contracts board/active/accept/deliver/abandon, purchase per-offer max32 and input stability, hourly price trend; regression at 640x360/320x240; mail relist uses mailbox quantity and relist action; favorites filter; order diagnostics; four task tabs/history/confirmations; stable button identity across 100 read replies; form cursor retained. Fixture only; integrated-world test is separate.");
                     }
                 }
             }catch(Throwable ex){ex.printStackTrace();finish(client,"FAIL: "+ex);}
@@ -109,7 +110,13 @@ public final class GuiSmoke implements ClientModInitializer {
         var config=new MarketConfig();var rows=new ArrayList<MarketView.Row>();var offers=new ArrayList<MarketView.Listing>();var orders=new ArrayList<MarketView.Listing>();long id=1;
         for(var g:config.goods){
             List<Long> history=new ArrayList<>();for(int i=0;i<48;i++)history.add(Math.max(1,Math.round(g.basePrice()*(1+.12*Math.sin(i*.19)))));
-            rows.add(new MarketView.Row(g.id(),g.name(),g.sector(),g.basePrice(),g.basePrice()*20,Math.round(g.basePrice()*.7),g.liquidity()*3,1500000,64,g.id().endsWith("diamond")?16:g.id().endsWith("carrot")?14:0,8,List.copyOf(history),g.id().endsWith("wheat")||g.id().endsWith("carrot")));
+            int target=g.liquidity()*24,cap=g.liquidity()*72;
+            int stock=g.id().endsWith("wheat")?target*2:g.id().endsWith("diamond")?20:g.id().endsWith("carrot")?400:target;
+            int reserved=g.id().endsWith("carrot")?160:0;
+            String status=stock<target*.6?"Дефицит":stock>target*1.6?"Избыток":"Нормальные запасы";
+            String note=status.equals("Дефицит")?"Расход обгоняет поставки: гильдии охотнее скупают товар, спрос NPC выше.":status.equals("Избыток")?"Склады заполнены: скупка дешевле, спрос NPC ниже; расход постепенно вернёт спрос.":"Поставки и расход уравновешены около нормы.";
+            if(reserved>0)note+=" Под принятые контракты зарезервировано "+reserved+" шт.";
+            rows.add(new MarketView.Row(g.id(),g.name(),g.sector(),g.basePrice(),g.basePrice()*20,Math.round(g.basePrice()*.7),g.liquidity()*3,1500000,64,g.id().endsWith("diamond")?16:g.id().endsWith("carrot")?14:0,8,List.copyOf(history),g.id().endsWith("wheat")||g.id().endsWith("carrot"),stock,target,cap,reserved,status,note));
             offers.add(new MarketView.Listing(id++,g.id(),"Северный караван [NPC]",32,Math.round(g.basePrice()*1.05),52));
             offers.add(new MarketView.Listing(id++,g.id(),"Вольные старатели [NPC]",16,Math.round(g.basePrice()*1.12),55));
             if(orders.size()<8)orders.add(new MarketView.Listing(id++,g.id(),"Ваш лот",24,g.basePrice(),90,"Цена зависит от спроса\nТекущая цена входит в случайный диапазон спроса. Покупка не гарантирована. Это не прогноз срока продажи."));

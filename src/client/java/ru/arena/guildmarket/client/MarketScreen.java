@@ -167,7 +167,7 @@ public final class MarketScreen extends Screen {
         boolean none=tab<2&&catalogue().isEmpty();String reason=reason();if(none&&reason.isEmpty())reason="Нет подходящих товаров";
         var g=selectedRow();int n=count();
         for(int i=0;i<buyButtons.size();i++){var o=offer(offerIds.get(i));String why=busy()?"Ожидается ответ или торговля заблокирована":o==null?"Предложение закончилось":view.cash()<o.unitPrice()?"Не хватает денег даже на 1 шт.":"";enabled(buyButtons.get(i),why,o==null?"":"Выбрать количество. Продавец: "+o.seller());}
-        enabled(sellButton,!reason.isEmpty()?reason:g.held()<n?"Не хватает обычных предметов":g.vendorCapacity()<n?"Торговец исчерпал бюджет или часовой лимит":"","Быстро, но дешевле рыночной цены. Расчёт — перед подтверждением.");
+        enabled(sellButton,!reason.isEmpty()?reason:g.held()<n?"Не хватает обычных предметов":g.vendorCapacity()<n?"Торговец исчерпал бюджет, часовой лимит или место на складе":"","Быстро, но дешевле рыночной цены. Расчёт — перед подтверждением.");
         enabled(listButton,!reason.isEmpty()?reason:g.held()<1?"Нет обычных предметов":view.orders().size()>=view.maxOrders()?"Достигнут лимит лотов":"","Вы назначите цену, но придётся дождаться покупателя.");
         if(favoriteButton!=null){favoriteButton.active=!busy()&&!none;String symbol=g.favorite()?"★":"☆";if(!favoriteButton.getMessage().getString().equals(symbol))favoriteButton.setMessage(Text.literal(symbol));tip(favoriteButton,g.favorite()?"Убрать из избранного. Фильтр — в ≡.":"Добавить в избранное. Фильтр — в ≡.");}
         for(var b:relistButtons)enabled(b,busy()?reason():view.orders().size()>=view.maxOrders()?"Достигнут лимит лотов":"","Выставить до 64 предметов прямо из почты. Новая комиссия оплачивается как обычно.");
@@ -190,8 +190,8 @@ public final class MarketScreen extends Screen {
         }else {c.fill(x+5,bodyY,x+w-5,bodyY+bodyH,PANEL);renderTable(c);}
         String status=view.locked()?"Торговля заблокирована. "+notice:requests.busy()?"Выполняется сделка…":ticks<noticeUntil?notice:tab==3?"Покупки и возвраты. Остаток не пропадёт.":tab==2?"Наведите на лот: условия продажи и срок.":"Мир не на паузе. Все операции — в истории.";
         text(c,status,x+8,y+h-37,view.locked()?RED:MUTED,w-16);super.render(c,mx,my,delta);
-        if(tab<2&&!catalogue().isEmpty()&&mx>=rx&&mx<rx+rw&&my>=bodyY+25&&my<bodyY+48)tooltip(c,PriceTrend.tooltip(selectedRow().price(),selectedRow().history()),mx,my);
-        if(tab==0&&mx>=x+7&&mx<x+left+5){for(int i=page*layout.rows();i<Math.min(filtered.size(),(page+1)*layout.rows());i++){int by=bodyY+27+(i-page*layout.rows())*26;if(my>=by&&my<by+25){var g=row(filtered.get(i).id());tooltip(c,g.name()+"\n"+PriceTrend.tooltip(g.price(),g.history()),mx,my);}}}
+        if(tab<2&&!catalogue().isEmpty()&&mx>=rx&&mx<rx+rw&&my>=bodyY+25&&my<bodyY+48)tooltip(c,PriceTrend.tooltip(selectedRow().price(),selectedRow().history())+stockLine(selectedRow()),mx,my);
+        if(tab==0&&mx>=x+7&&mx<x+left+5){for(int i=page*layout.rows();i<Math.min(filtered.size(),(page+1)*layout.rows());i++){int by=bodyY+27+(i-page*layout.rows())*26;if(my>=by&&my<by+25){var g=row(filtered.get(i).id());tooltip(c,g.name()+"\n"+PriceTrend.tooltip(g.price(),g.history())+stockLine(g),mx,my);}}}
         if(tab==2&&mx>=x+9&&mx<x+w-92){for(int i=0;i<tableIds.size();i++){int by=bodyY+27+i*34;if(my>=by&&my<by+31){String id=tableIds.get(i);var o=lots().stream().filter(v->Long.toString(v.id()).equals(id)).findFirst().orElse(null);if(o!=null)tooltip(c,row(o.item()).name()+" · "+o.count()+" шт. × "+money(o.unitPrice())+"\nДо возврата: ~"+HistoryUi.duration(Math.max(0,o.expires()-view.hour()),view.ticksPerHour())+"\n"+o.status(),mx,my);}}}
         if(mx>=x&&mx<=x+w&&my>=y+h-40&&my<=y+h-25)tooltip(c,status,mx,my);
     }
@@ -213,6 +213,7 @@ public final class MarketScreen extends Screen {
         int total=tab==2?lots().size():mail().size();String p=(tablePage+1)+"/"+pages(total,tableRows());text(c,p,x+w-63,bodyY+bodyH-15,MUTED,27);
     }
     private void tooltip(DrawContext c,String value,int mx,int my){c.drawOrderedTooltip(textRenderer,textRenderer.wrapLines(Text.literal(value),Math.min(300,width-24)),mx,my);}
+    private static String stockLine(MarketView.Row g){return g.stockStatus().isEmpty()?"":"\nЗапасы гильдий: "+g.stockStatus()+" (≈ "+g.stock()+" шт., норма "+g.stockTarget()+").";}    
     private int trendColor(MarketView.Row g){int dir=PriceTrend.direction(g.price(),g.history());return dir>0?GREEN:dir<0?RED:MUTED;}
     static String money(long n){return MarketEngine.money(n);}
     private void icon(DrawContext c,String item,int ix,int iy){c.drawItem(new ItemStack(Registries.ITEM.get(Identifier.of(item))),ix,iy);}

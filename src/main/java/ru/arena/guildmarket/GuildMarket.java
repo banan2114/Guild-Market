@@ -107,7 +107,7 @@ public final class GuildMarket implements ModInitializer {
     }
     private boolean ready(ServerPlayerEntity p, UUID token) {
         if (!ServerPlayNetworking.canSend(p, Reply.ID)) {
-            p.sendMessage(Text.literal("Нужны одинаковые Guild Market 0.2.1 и Fabric API на клиенте/сервере."), false); return false;
+            p.sendMessage(Text.literal("Нужны одинаковые Guild Market 0.3.0 и Fabric API на клиенте/сервере."), false); return false;
         }
         if (engine == null) { p.sendMessage(Text.literal(error == null ? "Рынок ещё не готов" : error), false); return false; }
         if (error != null) { send(p, error, false, token); p.sendMessage(Text.literal(error), false); return false; }
@@ -207,11 +207,14 @@ public final class GuildMarket implements ModInitializer {
         var a = engine.state.accounts.get(owner(p));
         if (a == null) { p.sendMessage(Text.literal(error == null ? "Счёт не готов" : error), false); return; }
         List<MarketView.Row> rows = new ArrayList<>();
+        var warehouses = engine.warehouses();
         for (var g : engine.config.goods) {
             var q = engine.quote(g.id());
             int escrow = engine.state.orders.stream().filter(o -> o.owner.equals(owner(p)) && o.item.equals(g.id())).mapToInt(o -> o.count).sum();
+            var stockStatus = warehouses.status(g.id());
             rows.add(new MarketView.Row(g.id(), g.name(), g.sector(), q.price, engine.maxUnitPrice(g.id()), engine.vendorPrice(g.id()), engine.vendorCapacity(g.id()),
-                engine.state.guildFunds.get(g.sector()), InventoryOps.count(p.getInventory().main, template(g.id()), STACKS), a.mailbox.getOrDefault(g.id(), 0), escrow, List.copyOf(q.history), a.favorites.contains(g.id())));
+                engine.state.guildFunds.get(g.sector()), InventoryOps.count(p.getInventory().main, template(g.id()), STACKS), a.mailbox.getOrDefault(g.id(), 0), escrow, List.copyOf(q.history), a.favorites.contains(g.id()),
+                (int) Math.round(warehouses.stock(g.id())), warehouses.target(g.id()), warehouses.capacity(g.id()), warehouses.reserved(g.id()), stockStatus.label(), stockStatus.note()));
         }
         var offers = engine.config.npcListings ? engine.state.offers.stream().map(o -> new MarketView.Listing(o.id, o.item, o.seller + " [NPC]", o.count, o.unitPrice, o.expires)).toList() : List.<MarketView.Listing>of();
         var orders = engine.state.orders.stream().filter(o -> o.owner.equals(owner(p))).map(o -> new MarketView.Listing(o.id, o.item, "Ваш лот", o.count, o.unitPrice, o.expires, OrderDiagnostics.text(engine,o))).toList();
@@ -220,7 +223,7 @@ public final class GuildMarket implements ModInitializer {
             engine.config.ticksPerHour, engine.config.ticksPerHour - engine.state.tickRemainder, engine.state.buyerFunds, engine.config.maxOrders, engine.config.orderLifetimeHours,
             rows, offers, orders, List.copyOf(a.journal),
             engine.state.contracts.stream().filter(c->owner(p).equals(c.owner)||(engine.config.contractsEnabled&&c.owner.isEmpty()&&c.expires>engine.state.hour)).map(c->new MarketView.ContractRow(c.id,c.item,c.sector,c.count,c.delivered,c.unitPrice,c.expires,!c.owner.isEmpty())).toList(),
-            engine.config.contractsEnabled,(engine.state.hour/24+1)*24,engine.config.contractLifetimeHours);
+            engine.config.contractsEnabled,(engine.state.hour/24+1)*24,engine.config.contractLifetimeHours,engine.config.warehousesEnabled);
         ServerPlayNetworking.send(p, new Reply(NETWORK_JSON.toJson(view), open, token));
     }
 }

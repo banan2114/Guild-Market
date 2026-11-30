@@ -48,7 +48,10 @@ public final class Contracts {
         if(e.state.contracts.stream().filter(v->owner.equals(v.owner)).count()>=ACTIVE_LIMIT)throw new IllegalArgumentException("Не более двух активных контрактов");
         long reserve=c.unitPrice*c.count;long funds=e.state.contractFunds.get(c.sector);
         if(funds<reserve)throw new IllegalArgumentException("Не хватает бюджета контрактов гильдии");
+        // Capacity is reserved up front so a filling warehouse can never cancel a promise.
+        if(e.warehouses().freeSpace(c.item)<c.count)throw new IllegalArgumentException("Склады гильдии переполнены: заказ не помещается. Освободите место сбытом или возьмите другой заказ.");
         e.account(owner);e.state.contractFunds.put(c.sector,funds-reserve);c.owner=owner;c.acceptedDay=e.state.contractDay;c.expires=e.state.hour+e.config.contractLifetimeHours;
+        e.warehouses().reserve(c.item,c.count);
         e.log(e.account(owner),"Контракт #"+c.id+" принят: "+e.good(c.item).name()+" × "+c.count+", по "+MarketEngine.money(c.unitPrice)+". Оплата зарезервирована.");
     }
     public long checkDelivery(String owner,long id,String item,int count,long expectedPrice){
@@ -64,6 +67,7 @@ public final class Contracts {
     public long deliver(String owner,long id,String item,int count,long expectedPrice){
         long pay=checkDelivery(owner,id,item,count,expectedPrice);Contract c=find(id);
         e.account(owner).cash+=pay;c.delivered+=count;
+        e.warehouses().deliverReserved(item,count);
         e.log(e.account(owner),"Контракт #"+c.id+": сдано "+count+" "+e.good(item).name()+", +"+MarketEngine.money(pay)+"; всего "+c.delivered+"/"+c.count+(c.delivered==c.count?". Выполнен.":"."));
         if(c.delivered==c.count)e.state.contracts.remove(c);
         return pay;
@@ -74,6 +78,7 @@ public final class Contracts {
         e.log(e.account(owner),"Контракт #"+id+" прекращён: "+e.good(c.item).name()+", сдано "+c.delivered+"/"+c.count+". Выплаченное сохранено, штрафа нет.");
     }
     private void release(Contract c){
+        e.warehouses().releaseReservation(c.item,c.count-c.delivered);
         if(c.acceptedDay==e.state.contractDay){long unused=c.unitPrice*(c.count-c.delivered);e.state.contractFunds.compute(c.sector,(s,f)->Math.min(e.config.contractBudget,f+unused));}
     }
     public void validate(Set<Long> ids){
