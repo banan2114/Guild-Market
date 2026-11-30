@@ -3,7 +3,13 @@ package ru.arena.guildmarket.economy;
 import java.util.*;
 
 public final class MarketState {
-    public int schema = 3;
+    public int schema = 4;
+    /** Active long-term events (Stage 3); see LongEvents. Persisted so deadlines survive reloads. */
+    public List<LongEvent> longEvents = new ArrayList<>();
+    /** Permanent extra food consumption left by completed settlements (1.0 = none). */
+    public double foodResidual = 1.0;
+    /** Permanent extra wild-goods supply left by completed trade routes (1.0 = none). */
+    public double routeResidual = 1.0;
     /** Guild warehouse stock per good, fractional units; see Warehouses for the model. */
     public Map<String, Double> warehouseStock = new LinkedHashMap<>();
     /** Capacity reserved for accepted contracts (remaining delivery count). */
@@ -28,6 +34,11 @@ public final class MarketState {
     public double eventFactor = 1;
     public long eventUntil;
 
+    public static final class LongEvent {
+        public String type = "";
+        public String sector = "";
+        public long start;
+    }
     public static final class Contract {
         public long id;
         public String item;

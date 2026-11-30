@@ -25,7 +25,7 @@ public final class MarketEngine {
         this.config = config;
         this.state = state;
         if(state.schema==1)state.schema=2;
-        if (state.schema != 2 && state.schema != 3) throw new IllegalArgumentException("Неизвестная версия сохранения");
+        if (state.schema < 2 || state.schema > 4) throw new IllegalArgumentException("Неизвестная версия сохранения");
         for (var g : config.goods) {
             catalog.put(g.id(), g);
             state.quotes.computeIfAbsent(g.id(), id -> {
@@ -42,11 +42,14 @@ public final class MarketEngine {
         // Schema 3 adds guild warehouses. Migration is additive: cash, mail, lots and contracts survive.
         if (state.schema == 2) { warehouses().migrate(); state.schema = 3; }
         else warehouses().fillMissing();
+        if (state.schema == 3) { longEvents().migrate(); state.schema = 4; }
+        else longEvents().fillMissing();
         validateState();
     }
 
     public Contracts contracts(){return new Contracts(this);}
     public Warehouses warehouses(){return new Warehouses(this);}
+    public LongEvents longEvents(){return new LongEvents(this);}
     public void validateState() {
         if (state.revision < 0 || state.revision > Long.MAX_VALUE - 10000 || state.hour > Long.MAX_VALUE - 10000
             || state.eventSector == null || (!state.eventSector.isEmpty() && !List.of(SECTORS).contains(state.eventSector))
@@ -90,6 +93,7 @@ public final class MarketEngine {
         }
         contracts().validate(ids);
         warehouses().validate();
+        longEvents().validate();
         for (var g : config.goods) {
             Quote q = quote(g.id());
             if (q.price < 1 || q.price > 40_000_000 || Math.abs(q.pressure) > 1.000001 || !Double.isFinite(q.momentum) || !Double.isFinite(q.pressure) || q.history == null || q.history.isEmpty() || q.history.size() > 48 || q.history.stream().anyMatch(p -> p == null || p < 1) || q.soldThisHour < 0 || q.soldThisHour > 384)
@@ -232,12 +236,18 @@ public final class MarketEngine {
             state.eventSector = ""; state.eventFactor = 1;
             state.headline = "Обычная торговая сессия. Гильдии пополняют запасы каждые 24 часа.";
         }
+        longEvents().advance();
         if (state.hour % 12 == 0) {
-            state.eventSector = SECTORS[(int) (random() * 4)];
+            String sector = SECTORS[(int) (random() * 4)];
             boolean boom = random() > .45;
-            state.eventFactor = boom ? 1.28 : .76;
-            state.eventUntil = state.hour + 8;
-            state.headline = (boom ? "Рост спроса: " : "Избыток поставок: ") + sectorName(state.eventSector) + " · до Ч" + state.eventUntil;
+            // Reconcile with long-term events: a sector already driven by a long event keeps the
+            // news cause there; both RNG draws are still consumed so the stream stays deterministic.
+            if (!longEvents().affectsSector(sector)) {
+                state.eventSector = sector;
+                state.eventFactor = boom ? 1.28 : .76;
+                state.eventUntil = state.hour + 8;
+                state.headline = (boom ? "Рост спроса: " : "Избыток поставок: ") + sectorName(state.eventSector) + " · до Ч" + state.eventUntil;
+            }
         }
         warehouses().advance();
         for (var g : config.goods) {
@@ -317,7 +327,7 @@ public final class MarketEngine {
             state.offers.add(o);
         }
     }
-    private double random() {
+    double random() {
         long x = state.randomState; if (x == 0) x = 853719L;
         x ^= x << 13; x ^= x >>> 7; x ^= x << 17; state.randomState = x;
         return (x >>> 11) * 0x1.0p-53;

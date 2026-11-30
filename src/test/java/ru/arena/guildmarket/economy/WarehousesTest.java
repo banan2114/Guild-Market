@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class WarehousesTest {
     static final String W="minecraft:wheat",D="minecraft:diamond";
     MarketEngine fresh(){return new MarketEngine(new MarketConfig(),new MarketState());}
-    MarketEngine quiet(){var c=new MarketConfig();c.npcListings=false;c.volatility=0;return new MarketEngine(c,new MarketState());}
+    MarketEngine quiet(){var c=new MarketConfig();c.npcListings=false;c.volatility=0;c.longEventsEnabled=false;return new MarketEngine(c,new MarketState());}
     double stock(MarketEngine e,String id){return e.warehouses().stock(id);}
 
     @Test void freshWorldStartsNormalWithUnityFactorsAndLegacyBid(){
@@ -104,9 +104,9 @@ class WarehousesTest {
     @Test void schemaTwoMigrationKeepsAssetsAndDerivesReservations()throws Exception{
         var e=fresh();var c=e.state.contracts.getFirst();e.contracts().accept("a",c.id);e.contracts().deliver("a",c.id,c.item,1,c.unitPrice);
         var a=e.account("a");a.cash=12345;a.mailbox.put(W,7);a.favorites.add(W);
-        var json=MarketStore.GSON.toJsonTree(e.state).getAsJsonObject();json.addProperty("schema",2);json.remove("warehouseStock");json.remove("warehouseReserved");
+        var json=MarketStore.GSON.toJsonTree(e.state).getAsJsonObject();json.addProperty("schema",2);json.remove("warehouseStock");json.remove("warehouseReserved");for(String key:List.of("longEvents","foodResidual","routeResidual"))json.remove(key);
         var loaded=new MarketEngine(e.config,StateJson.decode(json.toString()));
-        assertEquals(3,loaded.state.schema);assertEquals(MarketStore.GSON.toJson(a),MarketStore.GSON.toJson(loaded.account("a")));
+        assertEquals(4,loaded.state.schema);assertEquals(MarketStore.GSON.toJson(a),MarketStore.GSON.toJson(loaded.account("a")));
         assertEquals(c.count-1,loaded.warehouses().reserved(c.item));
         assertTrue(stock(loaded,c.item)<=loaded.warehouses().capacity(c.item)-(c.count-1)+1e-9);
         assertEquals(loaded.warehouses().target(W),stock(loaded,W));loaded.validateState();

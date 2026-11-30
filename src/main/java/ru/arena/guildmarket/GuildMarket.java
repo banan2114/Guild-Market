@@ -107,7 +107,7 @@ public final class GuildMarket implements ModInitializer {
     }
     private boolean ready(ServerPlayerEntity p, UUID token) {
         if (!ServerPlayNetworking.canSend(p, Reply.ID)) {
-            p.sendMessage(Text.literal("Нужны одинаковые Guild Market 0.3.0 и Fabric API на клиенте/сервере."), false); return false;
+            p.sendMessage(Text.literal("Нужны одинаковые Guild Market 0.4.0 и Fabric API на клиенте/сервере."), false); return false;
         }
         if (engine == null) { p.sendMessage(Text.literal(error == null ? "Рынок ещё не готов" : error), false); return false; }
         if (error != null) { send(p, error, false, token); p.sendMessage(Text.literal(error), false); return false; }
@@ -223,7 +223,7 @@ public final class GuildMarket implements ModInitializer {
             engine.config.ticksPerHour, engine.config.ticksPerHour - engine.state.tickRemainder, engine.state.buyerFunds, engine.config.maxOrders, engine.config.orderLifetimeHours,
             rows, offers, orders, List.copyOf(a.journal),
             engine.state.contracts.stream().filter(c->owner(p).equals(c.owner)||(engine.config.contractsEnabled&&c.owner.isEmpty()&&c.expires>engine.state.hour)).map(c->new MarketView.ContractRow(c.id,c.item,c.sector,c.count,c.delivered,c.unitPrice,c.expires,!c.owner.isEmpty())).toList(),
-            engine.config.contractsEnabled,(engine.state.hour/24+1)*24,engine.config.contractLifetimeHours,engine.config.warehousesEnabled);
+            engine.config.contractsEnabled,(engine.state.hour/24+1)*24,engine.config.contractLifetimeHours,engine.config.warehousesEnabled,engine.config.longEventsEnabled,engine.longEvents().news());
         ServerPlayNetworking.send(p, new Reply(NETWORK_JSON.toJson(view), open, token));
     }
 }

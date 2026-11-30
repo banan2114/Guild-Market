@@ -16,6 +16,7 @@
   "catalogEdition": 2,
   "contractsEnabled": true,
   "warehousesEnabled": true,
+  "longEventsEnabled": true,
   "contractBudget": 250000,
   "contractLifetimeHours": 40,
   "contractRewardMin": 2.0,

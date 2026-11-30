@@ -49,8 +49,14 @@ public final class Warehouses {
     public void advance(){
         for(var g:e.config.goods){
             String id=g.id();int target=target(id),cap=capacity(id);
-            double consumption=g.liquidity();
-            double supply=consumption+(target-stock(id))*SUPPLY_REVERSION;
+            double base=g.liquidity();
+            // Long-term events shift the real flows; the supply response to a deficit is constrained
+            // by the same event (suppliers cannot deliver through a collapse), so stock drains gradually.
+            double sf=e.longEvents().supplyFactor(id),cf=e.longEvents().consumptionFactor(id);
+            double consumption=base*cf;
+            double reversion=(target-stock(id))*SUPPLY_REVERSION;
+            if(reversion>0)reversion*=Math.min(1.0,sf);
+            double supply=base*sf+reversion;
             e.state.warehouseStock.put(id,Math.clamp(stock(id)+supply-consumption,0,cap-reserved(id)));
         }
     }

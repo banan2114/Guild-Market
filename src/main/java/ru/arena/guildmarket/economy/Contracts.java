@@ -30,6 +30,11 @@ public final class Contracts {
     private void generate(){
         for(String sector:SECTORS){
             var candidates=e.config.goods.stream().filter(g->g.sector().equals(sector)&&e.quote(g.id()).price<=e.config.contractBudget/2).toList();
+            // A settlement's needs are covered by contracts: bias the build board to its materials.
+            if(sector.equals("build")&&e.longEvents().settlementActive()){
+                var biased=candidates.stream().filter(g->LongEvents.BUILD_MATERIALS.contains(g.id())).toList();
+                if(!biased.isEmpty())candidates=biased;
+            }
             if(candidates.isEmpty())continue;
             var g=candidates.get((int)(random()*candidates.size()));
             long unit=Math.max(1,Math.round(e.quote(g.id()).price*(e.config.contractRewardMin+random()*(e.config.contractRewardMax-e.config.contractRewardMin))));

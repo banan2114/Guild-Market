@@ -20,7 +20,8 @@ final class MarketInfoScreen extends MarketChildScreen {
             if(data.size()>1){long lo=Collections.min(data),hi=Collections.max(data),span=Math.max(1,hi-lo);for(int px=0;px<cw;px++){double t=px*(data.size()-1.0)/Math.max(1,cw-1);int i=Math.min(data.size()-2,(int)t);double value=data.get(i)+(data.get(i+1)-data.get(i))*(t-i);int py=cy+ch-3-(int)((value-lo)*(ch-6)/span);c.fill(cx+px,py,cx+px+1,py+1,GREEN);}}
             else text(c,"История цены ещё накапливается",cx+4,cy+ch/2-4,MUTED,cw-8);
             yy+=ch+6;
-            if(h>=260)yy=wrapped(c,v.headline(),x+12,yy,w-24,MUTED)+6;
+            boolean eventNews=!v.eventNews().isEmpty();
+            if(h>=260)yy=wrapped(c,eventNews?v.eventNews():v.headline(),x+12,yy,w-24,eventNews?GOLD:MUTED)+6;
             yy=wrapped(c,"Скупка: "+MarketScreen.money(g.vendorPrice())+" / шт. Сейчас примут до "+g.vendorCapacity()+" шт.",x+12,yy,w-24,WHITE)+4;
             // Guild warehouse stock: deficit / normal / surplus with a gauge and a plain reason.
             String status=g.stockStatus().isEmpty()?"Нормальные запасы":g.stockStatus();
